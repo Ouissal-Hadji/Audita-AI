@@ -1029,7 +1029,7 @@ export default function ComptabilitePage() {
             </div>
           ) : null}
 
-          {tab !== 'saisie' && tab !== 'periodes' && tab !== 'export' ? (
+          {tab !== 'saisie' && tab !== 'periodes' && tab !== 'export' && tab !== 'historique' ? (
             <section className={card}>
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">{txt.tabs[tab === 'grand-livre' ? 'grandLivre' : tab === 'auxiliaire' ? 'auxiliaire' : tab]}</h2>
