@@ -54,6 +54,74 @@ interface Etat {
   plan: { comptes: number; classes: number[] };
 }
 
+interface RapportMouvement {
+  date: string;
+  libelle: string;
+  reference: string | null;
+  journalCode: string;
+  numero: number | null;
+  tiers: string | null;
+  debit: number;
+  credit: number;
+  solde: number;
+}
+
+interface RapportTiers {
+  tiers: string;
+  debit: number;
+  credit: number;
+  solde: number;
+}
+
+interface RapportCompte {
+  compte: string;
+  libelle: string;
+  classe: number;
+  debit: number;
+  credit: number;
+  solde: number;
+  soldeDebit: number;
+  soldeCredit: number;
+  nonAffecte: number;
+  ecart: number;
+  equilibre: boolean;
+  sommeTiers: number;
+  mouvements: RapportMouvement[];
+  tiers: RapportTiers[];
+}
+
+interface RapportG50 {
+  chiffreAffaires: number;
+  tvaCollectee: number;
+  tvaDeductible: number;
+  tvaNette: number;
+}
+
+interface Rapport {
+  comptes: RapportCompte[];
+  lignes: RapportCompte[];
+  totaux: { debit: number; credit: number; soldeDebit: number; soldeCredit: number };
+  equilibre: boolean;
+  ecart: number;
+  collectee: number;
+  deductible: number;
+  deductibleImmo: number;
+  aPayer: number;
+  credit: number;
+  g50: RapportG50;
+}
+
+interface Proposition {
+  journalCode: string;
+  libelle: string;
+  date: string;
+  tiers: string;
+  lignes: Ligne[];
+  montantHT: number;
+  tva: number;
+  controle: { ok: boolean; errors: Array<{ code: string; message: string }> };
+}
+
 const emptyLigne = (): Ligne => ({ compte: '', tiers: '', libelle: '', debit: 0, credit: 0 });
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -65,7 +133,7 @@ export default function ComptabilitePage() {
   const [state, setState] = useState<Etat | null>(null);
   const [tab, setTab] = useState<Tab>('saisie');
   const [ecritures, setEcritures] = useState<Ecriture[]>([]);
-  const [rapport, setRapport] = useState<any>(null);
+  const [rapport, setRapport] = useState<Rapport | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ type: 'ok' | 'ko'; text: string } | null>(null);
 
@@ -87,7 +155,7 @@ export default function ComptabilitePage() {
     ] as Ligne[],
   });
 
-  const [proposition, setProposition] = useState<any>(null);
+  const [proposition, setProposition] = useState<Proposition | null>(null);
   const [propositionForm, setPropositionForm] = useState({
     type: 'achat',
     tiers: '',
@@ -512,7 +580,7 @@ export default function ComptabilitePage() {
                 ['tva', txt.tabs.tva, CheckCircle2],
                 ['periodes', txt.tabs.periodes, Lock],
                 ['export', txt.tabs.export, Download],
-              ] as Array<[Tab, string, any]>
+              ] as Array<[Tab, string, React.ComponentType<{ className?: string }>]>
             ).map(([id, libelle, Icon]) => (
               <button
                 key={id}
@@ -754,7 +822,7 @@ export default function ComptabilitePage() {
                     </p>
                     <table className="mt-2 w-full text-sm">
                       <tbody>
-                        {proposition.lignes.map((l: Ligne, i: number) => (
+                        {proposition.lignes?.map((l: Ligne, i: number) => (
                           <tr key={i}>
                             <td className="py-0.5 font-mono">{l.compte}</td>
                             <td className="py-0.5">{l.tiers || '—'}</td>
@@ -765,7 +833,7 @@ export default function ComptabilitePage() {
                       </tbody>
                     </table>
                     <p className="mt-2 text-xs font-semibold text-teal-900 dark:text-teal-200">
-                      {proposition.controle?.ok ? txt.balanced : txt.unbalanced} · {txt.montantHT} {formatDZD(proposition.montantHT, lang)} · {txt.tvaNet} {formatDZD(proposition.tva, lang)}
+                      {proposition.controle?.ok ? txt.balanced : txt.unbalanced} · {txt.montantHT} {formatDZD(proposition.montantHT ?? 0, lang)} · {txt.tvaNet} {formatDZD(proposition.tva ?? 0, lang)}
                     </p>
                     <div className="mt-3 flex gap-2">
                       <button className={btn} type="button" onClick={acceptProposition} disabled={busy}>
@@ -927,7 +995,7 @@ export default function ComptabilitePage() {
                   {(rapport.comptes ?? []).length === 0 ? (
                     <p className="text-sm text-slate-500">{txt.noEcritures}</p>
                   ) : (
-                    rapport.comptes.map((compte: any) => (
+                    rapport.comptes?.map((compte) => (
                       <div key={compte.compte} className="rounded-xl border border-slate-200 dark:border-slate-800">
                         <div className="flex items-center justify-between bg-slate-50 px-3 py-2 dark:bg-slate-950/60">
                           <span className="font-mono text-sm font-bold">{compte.compte}</span>
@@ -936,7 +1004,7 @@ export default function ComptabilitePage() {
                         </div>
                         <table className="w-full text-start">
                           <tbody>
-                            {compte.mouvements.map((m: any, i: number) => (
+                            {compte.mouvements?.map((m, i) => (
                               <tr key={i} className="border-t border-slate-100 text-sm dark:border-slate-800">
                                 <td className="px-3 py-1.5 tabular-nums">{m.date}</td>
                                 <td className="px-3 py-1.5">{m.journalCode}</td>
@@ -983,7 +1051,7 @@ export default function ComptabilitePage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {rapport.lignes.map((l: any) => (
+                      {rapport.lignes?.map((l) => (
                         <tr key={l.compte} className="border-t border-slate-100 dark:border-slate-800">
                           <td className={`${td} font-mono`}>{l.compte}</td>
                           <td className={td}>{l.classe}</td>
@@ -1018,7 +1086,7 @@ export default function ComptabilitePage() {
                   >
                     {rapport.equilibre ? txt.auxOk : txt.auxKo}
                   </div>
-                  {rapport.comptes.map((compte: any) => (
+                  {rapport.comptes?.map((compte) => (
                     <div key={compte.compte} className="rounded-xl border border-slate-200 dark:border-slate-800">
                       <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-3 py-2 dark:bg-slate-950/60">
                         <span className="font-mono text-sm font-bold">{compte.compte}</span>
@@ -1035,7 +1103,7 @@ export default function ComptabilitePage() {
                       </div>
                       <table className="w-full text-start">
                         <tbody>
-                          {compte.tiers.map((tiers: any) => (
+                          {compte.tiers?.map((tiers) => (
                             <tr key={tiers.tiers} className="border-t border-slate-100 text-sm dark:border-slate-800">
                               <td className="px-3 py-1.5">{tiers.tiers}</td>
                               <td className="px-3 py-1.5 text-end tabular-nums">{formatDZD(tiers.debit, lang)}</td>
@@ -1062,12 +1130,12 @@ export default function ComptabilitePage() {
               ) : tab === 'tva' ? (
                 <div className="mt-4 space-y-4">
                   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                    {[
+                    {([
                       [txt.tvaCollectee, rapport.collectee],
                       [txt.tvaDeductible, rapport.deductible],
                       [txt.tvaAPayer, rapport.aPayer],
                       [txt.tvaCredit, rapport.credit],
-                    ].map(([libelle, valeur]: any) => (
+                    ] as Array<[string, number]>).map(([libelle, valeur]) => (
                       <div key={libelle} className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
                         <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">{libelle}</p>
                         <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-50">
