@@ -117,6 +117,9 @@ export interface TranslationDictionary {
     emptyStep3: string;
     fallbackBanner: string;
     errorInvalidFile: string;
+    errorUnreadableDocument: string;
+    errorOcrNotConfigured: string;
+    errorOcrFailed: string;
     errorSaveFailed: string;
     guardrailOk: (total: string) => string;
     guardrailError: string;
@@ -340,6 +343,12 @@ export const TRANSLATIONS: Record<Lang, TranslationDictionary> = {
       fallbackBanner:
         'Mode démonstration local actif (clé Gemini non configurée ou indisponible). Les règles SCF locales ont été appliquées.',
       errorInvalidFile: 'Veuillez sélectionner un fichier image valide (PNG, JPG ou WEBP).',
+      errorUnreadableDocument:
+        'Document illisible : aucun fournisseur ni montant n’a pu être lu. Aucune écriture n’a été créée. Réessayez avec une photo plus nette, ou saisissez la facture manuellement.',
+      errorOcrNotConfigured:
+        'La lecture automatique n’est pas configurée sur ce déploiement (clé Gemini absente). Aucune écriture n’a été créée.',
+      errorOcrFailed:
+        'La lecture automatique a échoué. Aucune écriture n’a été créée. Réessayez dans un instant.',
       errorSaveFailed: 'Impossible d’enregistrer la facture dans la base de données.',
       guardrailOk: (total: string) =>
         `Équilibre Débit = Crédit vérifié (${total}) · HT + TVA = TTC`,
@@ -588,6 +597,12 @@ export const TRANSLATIONS: Record<Lang, TranslationDictionary> = {
       fallbackBanner:
         'الوضع المحلي نشط (مفتاح Gemini غير مضبوط أو غير متاح). تم تطبيق قواعد التحقق المحاسبي المحلية.',
       errorInvalidFile: 'يرجى اختيار ملف صورة صالح (PNG أو JPG أو WEBP).',
+      errorUnreadableDocument:
+        'المستند غير مقروء: لم يتم التعرف على أي مورد أو مبلغ. لم يتم إنشاء أي قيد. أعد المحاولة بصورة أوضح، أو أدخل الفاتورة يدويا.',
+      errorOcrNotConfigured:
+        'القراءة التلقائية غير مهيأة في هذا النشر (مفتاح Gemini غير موجود). لم يتم إنشاء أي قيد.',
+      errorOcrFailed:
+        'فشلت القراءة التلقائية. لم يتم إنشاء أي قيد. أعد المحاولة بعد قليل.',
       errorSaveFailed: 'تعذر حفظ الفاتورة في قاعدة البيانات.',
       guardrailOk: (total: string) =>
         `توازن المدين والدائن محقق (${total}) · خارج الرسم + الرسم = الإجمالي`,
