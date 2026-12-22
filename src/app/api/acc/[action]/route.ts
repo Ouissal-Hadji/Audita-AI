@@ -94,9 +94,9 @@ async function contexteValidation(dossierId: string, exerciceId: string) {
       ? {
           dateDebut: String(exercice.date_debut).slice(0, 10),
           dateFin: String(exercice.date_fin).slice(0, 10),
-          statut: exercice.statut,
+          statut: String(exercice.statut),
         }
-      : null,
+      : undefined,
   };
 }
 
