@@ -23,7 +23,10 @@ async function raw(statement: string): Promise<Row[]> {
   if (typeof client.query === 'function') {
     return (await client.query(statement)) as Row[];
   }
-  return (await client([statement])) as Row[];
+  // Le pilote attend un TemplateStringsArray : on lui en fournit un sans
+  // paramètre (texte brut), ce qui revient à exécuter l'instruction telle quelle.
+  const strings = Object.assign([statement], { raw: [statement] }) as unknown as TemplateStringsArray;
+  return (await client(strings)) as Row[];
 }
 
 let schemaPromise: Promise<void> | null = null;
@@ -183,7 +186,7 @@ export async function setPeriode(
 ): Promise<Row> {
   await ensureAccountingSchema();
   const rows = await sql()`INSERT INTO acc_periodes (exercice_id, mois, statut, ferme_le, ferme_par)
-    VALUES (${exerciceId}, ${mois}, ${statut}, CASE WHEN ${statut} = 'ferme' THEN now() ELSE NULL END, ${userId})
+    VALUES (${exerciceId}, ${mois}, ${statut}, CASE WHEN ${statut}::text = 'ferme' THEN now() ELSE NULL END, ${userId})
     ON CONFLICT (exercice_id, mois) DO UPDATE
       SET statut = EXCLUDED.statut,
           ferme_le = EXCLUDED.ferme_le,
