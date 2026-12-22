@@ -74,6 +74,11 @@ export async function POST(request: Request) {
       `) as Row[];
       const userId = String(users[0].id);
 
+      // Les triggers d'intangibilité empêchent la suppression d'une écriture
+      // validée : on les désactive le temps de l'opération, puis on les rétablit.
+      await sql.query('ALTER TABLE acc_lignes DISABLE TRIGGER USER', []);
+      await sql.query('ALTER TABLE acc_ecritures DISABLE TRIGGER USER', []);
+
       const dossiers = (await sql`
         SELECT id FROM acc_dossiers WHERE user_id = ${userId}::uuid
       `) as Row[];
@@ -90,6 +95,9 @@ export async function POST(request: Request) {
         await sql`DELETE FROM acc_audit WHERE dossier_id = ${dossierId}::uuid`;
         await sql`DELETE FROM acc_dossiers WHERE id = ${dossierId}::uuid`;
       }
+
+      await sql.query('ALTER TABLE acc_lignes ENABLE TRIGGER USER', []);
+      await sql.query('ALTER TABLE acc_ecritures ENABLE TRIGGER USER', []);
 
       const fks = (await sql.query(
         `SELECT conrelid::regclass::text AS t, a.attname AS col
