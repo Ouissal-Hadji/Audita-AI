@@ -21,6 +21,17 @@ import { JOURNAUX, SCF_ACCOUNTS } from './scf.mjs';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = Record<string, any>;
 
+/**
+ * Les colonnes `date` reviennent du pilote sous forme d'objets Date : on les
+ * ramène à la forme `YYYY-MM-DD` attendue partout ailleurs (comparaisons de
+ * période, bornes d'exercice, exports).
+ */
+function isoDate(value: unknown): string {
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  const text = String(value ?? '');
+  return text.length >= 10 ? text.slice(0, 10) : text;
+}
+
 const sql = () => getSql();
 
 /** Exécute une instruction SQL brute (DDL, une seule instruction par appel). */
@@ -163,8 +174,13 @@ export async function listJournaux(dossierId: string): Promise<Row[]> {
 
 export async function listExercices(dossierId: string): Promise<Row[]> {
   await ensureAccountingSchema();
-  return sql()`SELECT id, libelle, date_debut, date_fin, statut FROM acc_exercices
+  const rows = await sql()`SELECT id, libelle, date_debut, date_fin, statut FROM acc_exercices
               WHERE dossier_id = ${dossierId} ORDER BY date_debut DESC`;
+  return rows.map((row) => ({
+    ...row,
+    date_debut: isoDate(row.date_debut),
+    date_fin: isoDate(row.date_fin),
+  }));
 }
 
 export async function createExercice(
@@ -177,7 +193,11 @@ export async function createExercice(
     VALUES (${dossierId}, ${input.libelle}, ${input.dateDebut}, ${input.dateFin})
     RETURNING id, libelle, date_debut, date_fin, statut`;
   await audit(dossierId, userId, 'exercice.create', 'acc_exercices', rows[0].id, input);
-  return rows[0];
+  return {
+    ...rows[0],
+    date_debut: isoDate(rows[0].date_debut),
+    date_fin: isoDate(rows[0].date_fin),
+  };
 }
 
 /* ------------------------------------------------------------------ périodes */
@@ -219,7 +239,7 @@ function mapEcriture(row: Row, lignes: Row[]) {
     exerciceId: row.exercice_id,
     journalCode: row.journal_code ?? row.code ?? '',
     journalId: row.journal_id,
-    date: typeof row.date_ecriture === 'string' ? row.date_ecriture.slice(0, 10) : row.date_ecriture,
+    date: isoDate(row.date_ecriture),
     libelle: row.libelle,
     reference: row.reference,
     statut: row.statut,
