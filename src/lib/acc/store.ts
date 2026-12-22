@@ -10,6 +10,15 @@ import { JOURNAUX, SCF_ACCOUNTS } from './scf.mjs';
  * processus et par version. Aucune migration manuelle, aucune donnée détruite.
  */
 
+/**
+ * Ligne SQL brute.
+ *
+ * Le pilote renvoie des colonnes hétérogènes selon la requête. Cette couche
+ * reste volontairement non typée ; ce sont les routes et l'écran qui portent
+ * les types métier (Ecriture, Ligne, Etat, Rapport). Une seule exception au
+ * `no-explicit-any`, documentée ici, plutôt qu'un `any` dispersé.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = Record<string, any>;
 
 const sql = () => getSql();
