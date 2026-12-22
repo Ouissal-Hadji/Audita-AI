@@ -211,9 +211,12 @@ export async function GET(request: Request, context: RouteContext) {
           series: [],
           chargesParCompte: [],
           recentes: [],
+          dossier: null,
+          exercice: null,
         });
       }
-      await requireDossier(dId, user.id);
+      const dossier = await requireDossier(dId, user.id);
+      const exerciceCourant = (await listExercices(dId)).find((item) => item.id === eId) ?? null;
       const ecritures = await ecrituresPourEtats(dId, eId);
       const balance = buildBalance(ecritures);
       const tva = buildTva(ecritures, {});
@@ -254,6 +257,8 @@ export async function GET(request: Request, context: RouteContext) {
         series: Array.from(parMois.values()).sort((a, b) => a.mois.localeCompare(b.mois)),
         chargesParCompte,
         recentes: ecritures.slice(0, 6),
+        dossier: { id: dossier.id, raison_sociale: dossier.raison_sociale },
+        exercice: exerciceCourant ? { id: exerciceCourant.id, libelle: exerciceCourant.libelle } : null,
       });
     }
 
