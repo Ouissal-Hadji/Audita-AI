@@ -185,16 +185,44 @@ export async function GET(request: Request, context: RouteContext) {
     }
 
     if (action === 'dashboard') {
-      if (!dossierId || !exerciceId) return jsonError('PARAMETRES', 'dossierId et exerciceId sont requis.', 400);
-      await requireDossier(dossierId, user.id);
-      const ecritures = await ecrituresPourEtats(dossierId, exerciceId);
+      // Le tableau de bord peut être appelé sans paramètres : on prend le
+      // premier dossier et le premier exercice de l'utilisateur.
+      let dId = dossierId;
+      let eId = exerciceId;
+      if (!dId) {
+        const dossiers = await listDossiers(user.id);
+        dId = dossiers[0]?.id ?? null;
+      }
+      if (dId && !eId) {
+        const exercices = await listExercices(dId);
+        eId = exercices[0]?.id ?? null;
+      }
+      if (!dId || !eId) {
+        return NextResponse.json({
+          produits: 0,
+          charges: 0,
+          resultat: 0,
+          tva: { collectee: 0, deductible: 0, net: 0, aPayer: 0, credit: 0 },
+          equilibre: true,
+          ecritures: 0,
+          brouillons: 0,
+          produitsCount: 0,
+          chargesCount: 0,
+          series: [],
+          chargesParCompte: [],
+          recentes: [],
+        });
+      }
+      await requireDossier(dId, user.id);
+      const ecritures = await ecrituresPourEtats(dId, eId);
       const balance = buildBalance(ecritures);
       const tva = buildTva(ecritures, {});
+      const classeDeLigne = (ligne: any) => Number(String(ligne.compte)[0]);
       const produits = round2(
-        balance.lignes.filter((l) => l.classe === 7).reduce((acc, l) => acc + l.credit - l.debit, 0)
+        balance.lignes.filter((l: any) => l.classe === 7).reduce((acc: number, l: any) => acc + l.credit - l.debit, 0)
       );
       const charges = round2(
-        balance.lignes.filter((l) => l.classe === 6).reduce((acc, l) => acc + l.debit - l.credit, 0)
+        balance.lignes.filter((l: any) => l.classe === 6).reduce((acc: number, l: any) => acc + l.debit - l.credit, 0)
       );
       const parMois = new Map<string, { mois: string; produits: number; charges: number }>();
       for (const ecriture of ecritures) {
@@ -202,11 +230,17 @@ export async function GET(request: Request, context: RouteContext) {
         if (!parMois.has(mois)) parMois.set(mois, { mois, produits: 0, charges: 0 });
         const bucket = parMois.get(mois)!;
         for (const ligne of ecriture.lignes ?? []) {
-          const classe = Number(String(ligne.compte)[0]);
+          const classe = classeDeLigne(ligne);
           if (classe === 7) bucket.produits = round2(bucket.produits + ligne.credit - ligne.debit);
           if (classe === 6) bucket.charges = round2(bucket.charges + ligne.debit - ligne.credit);
         }
       }
+      const chargesParCompte = balance.lignes
+        .filter((l: any) => l.classe === 6)
+        .map((l: any) => ({ compte: l.compte, libelle: l.libelle, montant: round2(l.debit - l.credit) }))
+        .filter((l: any) => l.montant > 0)
+        .sort((a: any, b: any) => b.montant - a.montant)
+        .slice(0, 6);
       return NextResponse.json({
         produits,
         charges,
@@ -214,8 +248,11 @@ export async function GET(request: Request, context: RouteContext) {
         tva,
         equilibre: balance.equilibre,
         ecritures: ecritures.length,
-        brouillons: (await listEcritures(dossierId, exerciceId, { statut: 'brouillon' })).length,
+        brouillons: (await listEcritures(dId, eId, { statut: 'brouillon' })).length,
+        produitsCount: ecritures.filter((e: any) => (e.lignes ?? []).some((l: any) => classeDeLigne(l) === 7)).length,
+        chargesCount: ecritures.filter((e: any) => (e.lignes ?? []).some((l: any) => classeDeLigne(l) === 6)).length,
         series: Array.from(parMois.values()).sort((a, b) => a.mois.localeCompare(b.mois)),
+        chargesParCompte,
         recentes: ecritures.slice(0, 6),
       });
     }
