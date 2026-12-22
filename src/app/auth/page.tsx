@@ -18,8 +18,8 @@ export default function AuthPage() {
 
   const [mode, setMode] = useState<AuthMode>('login');
   const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('admin@gmail.com');
-  const [password, setPassword] = useState('Admin123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -148,8 +148,6 @@ export default function AuthPage() {
             onClick={() => {
               setMode('login');
               setErrorMsg(null);
-              if (!email) setEmail('admin@gmail.com');
-              if (!password) setPassword('Admin123');
             }}
             className={`rounded-lg py-2.5 text-base font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 ${
               mode === 'login'
@@ -166,8 +164,7 @@ export default function AuthPage() {
             onClick={() => {
               setMode('register');
               setErrorMsg(null);
-              if (email === 'admin@gmail.com') setEmail('');
-              if (password === 'Admin123') setPassword('');
+              setPassword('');
             }}
             className={`rounded-lg py-2.5 text-base font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 ${
               mode === 'register'
