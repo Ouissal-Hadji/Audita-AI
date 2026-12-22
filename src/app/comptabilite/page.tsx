@@ -678,7 +678,7 @@ export default function ComptabilitePage() {
                   setTab(id);
                   setRapport(null);
                 }}
-                className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm font-semibold transition-colors ${
                   tab === id
                     ? 'bg-teal-50 text-teal-800 dark:bg-teal-500/15 dark:text-teal-300'
                     : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
