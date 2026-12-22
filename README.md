@@ -57,8 +57,8 @@ nationale, stockée une seule fois et partagée par tous les comptes.
 | **Numérotation** | Continue, sans trou et sans doublon, **par journal et par exercice**. Le numéro est attribué à la validation, jamais à la saisie, dans la même instruction SQL que la mise à jour, et il n'est plus modifiable ensuite. Un index unique partiel en base rend un doublon impossible. |
 | **Saisie d'écriture** | Date, journal, libellé, référence, lignes `compte / tiers / débit / crédit`. Le total débit et le total crédit s'affichent en direct avec l'état « Équilibrée / Déséquilibrée ». |
 | **Pièce justificative** | Le fichier est **stocké en base** (nom, type MIME, taille, empreinte SHA-256, contenu), pas seulement référencé par un lien. Une écriture sans pièce ne peut pas être validée. Taille maximale 2,5 Mo par pièce. |
-| **Verrouillage des périodes** | Un mois fermé refuse toute création, modification ou suppression d'écriture. Le refus est appliqué côté application **et** par un trigger PostgreSQL : un appel direct à l'API ne passe pas non plus. |
-| **Écriture validée** | Figée. Ni modification, ni suppression, ni ajout de ligne — garanti par des triggers, pas seulement par l'interface. |
+| **Verrouillage des périodes** | Un mois fermé refuse toute création, modification ou suppression d'écriture. Le refus est appliqué côté application **et** par un trigger PostgreSQL : un appel direct à l'API ne passe pas non plus. C'est la règle du décret exécutif 09-110, article 13. |
+| **Écriture validée** | Figée. Ni modification, ni suppression, ni ajout de ligne — garanti par des triggers, pas seulement par l'interface. C'est l'intangibilité des écritures du décret exécutif 09-110, article 6. |
 
 ### Les états, tous calculés depuis les écritures
 
@@ -80,8 +80,9 @@ le type d'opération et un détail lisible (libellé, journal, numéro, mois).
 L'écran se filtre par période (du / au) et par type d'opération, et se lit du
 plus récent au plus ancien. **Aucune ligne d'historique ne peut être modifiée ni
 supprimée depuis l'interface** : il n'existe ni bouton ni route pour cela. C'est
-la trace exigée d'un logiciel de comptabilité par le décret exécutif 09-110,
-article 18.
+le journal électronique exigé d'un logiciel de comptabilité par le décret
+exécutif 09-110, article 18 : chaque opération y est enregistrée avec son auteur,
+la date, l'heure et son détail.
 
 ---
 
