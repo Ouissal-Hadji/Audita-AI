@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { SESSION_COOKIE_NAME, verifySessionToken } from '@/lib/session';
 
-const PROTECTED_PREFIXES = ['/', '/scanner', '/diagnostic', '/settings'];
+const PROTECTED_PREFIXES = ['/', '/scanner', '/diagnostic', '/settings', '/comptabilite'];
 
 function isProtectedPath(pathname: string): boolean {
   if (pathname === '/') return true;
@@ -30,5 +30,12 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/', '/scanner/:path*', '/diagnostic/:path*', '/settings/:path*', '/auth'],
+  matcher: [
+    '/',
+    '/scanner/:path*',
+    '/diagnostic/:path*',
+    '/settings/:path*',
+    '/comptabilite/:path*',
+    '/auth',
+  ],
 };
