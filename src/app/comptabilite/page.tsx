@@ -290,10 +290,13 @@ export default function ComptabilitePage() {
     setBusy(true);
     setMessage(null);
     try {
+      const lignes = form.lignes.filter(
+        (ligne) => ligne.compte.trim() !== '' || Number(ligne.debit) > 0 || Number(ligne.credit) > 0
+      );
       const data = await call('/api/acc/ecriture', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...form, dossierId, exerciceId }),
+        body: JSON.stringify({ ...form, lignes, dossierId, exerciceId }),
       });
       setForm((prev) => ({ ...prev, libelle: '', reference: '', lignes: [{ ...emptyLigne(), compte: '411' }, { ...emptyLigne(), compte: '701' }] }));
       await loadEcritures();
