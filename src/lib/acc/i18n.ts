@@ -33,7 +33,7 @@ export const ACC_TEXT = {
       historique: 'Historique',
     },
     historiqueHelp:
-      'Toutes les opérations du dossier, de la plus récente à la plus ancienne. Une ligne d’historique ne se modifie pas et ne se supprime pas : c’est la trace légale des mouvements (décret exécutif 09-110, article 18).',
+      'Toutes les opérations du dossier, de la plus récente à la plus ancienne. Une ligne d’historique ne se modifie pas et ne se supprime pas : c’est le journal électronique exigé par le décret exécutif 09-110 (article 18), qui enregistre chaque opération avec son auteur, la date, l’heure et son détail.',
     historiqueFrom: 'Du',
     historiqueTo: 'Au',
     historiqueAction: 'Type d’opération',
@@ -89,7 +89,7 @@ export const ACC_TEXT = {
     lock: 'Verrouiller',
     unlock: 'Déverrouiller',
     periodesHelp:
-      'Un mois verrouillé refuse toute création, modification ou suppression d’écriture, y compris depuis l’API.',
+      'Un mois verrouillé refuse toute création, modification ou suppression d’écriture, y compris depuis l’API (décret exécutif 09-110, article 13).',
     month: 'Mois',
     statut: 'Statut',
     open: 'Ouvert',
@@ -176,7 +176,7 @@ export const ACC_TEXT = {
       historique: 'السجل',
     },
     historiqueHelp:
-      'كل عمليات الملف، من الأحدث إلى الأقدم. لا يمكن تعديل سطر من السجل أو حذفه: إنه الأثر القانوني للحركات (المرسوم التنفيذي 09-110، المادة 18).',
+      'كل عمليات الملف، من الأحدث إلى الأقدم. لا يمكن تعديل سطر من السجل أو حذفه: إنه السجل الإلكتروني الذي يفرضه المرسوم التنفيذي 09-110 (المادة 18)، ويسجّل كل عملية مع صاحبها والتاريخ والساعة وتفصيلها.',
     historiqueFrom: 'من',
     historiqueTo: 'إلى',
     historiqueAction: 'نوع العملية',
@@ -231,7 +231,7 @@ export const ACC_TEXT = {
     locked: 'فترة مقفلة',
     lock: 'قفل',
     unlock: 'فتح',
-    periodesHelp: 'الشهر المقفل يمنع إنشاء أو تعديل أو حذف أي قيد، حتى من الواجهة البرمجية.',
+    periodesHelp: 'الشهر المقفل يمنع إنشاء أو تعديل أو حذف أي قيد، حتى من الواجهة البرمجية (المرسوم التنفيذي 09-110، المادة 13).',
     month: 'الشهر',
     statut: 'الحالة',
     open: 'مفتوح',
