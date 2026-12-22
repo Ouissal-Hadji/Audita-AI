@@ -118,6 +118,10 @@ export const ACC_TEXT = {
     planComptable: 'Plan comptable SCF',
     comptes: 'comptes',
     loading: 'Chargement…',
+    dismiss: 'Fermer le message',
+    emptyReport: 'Aucune écriture validée sur cette période. Saisissez une écriture, joignez sa pièce puis validez-la : cet état se remplit tout seul.',
+    emptyTva: 'Aucun mouvement de TVA sur cette période.',
+    noDiagnosticForDossier: 'Aucun bilan audité pour ce dossier',
     resultat: 'Résultat de l’exercice',
   },
   ar: {
@@ -231,6 +235,10 @@ export const ACC_TEXT = {
     planComptable: 'المخطط المحاسبي SCF',
     comptes: 'حساب',
     loading: 'جارٍ التحميل…',
+    dismiss: 'إغلاق الرسالة',
+    emptyReport: 'لا توجد قيود مقيدة في هذه الفترة. سجل قيداً وأرفق وثيقته ثم رصده: تُحدَّث هذه الحالة تلقائياً.',
+    emptyTva: 'لا توجد حركة للرسم على القيمة المضافة في هذه الفترة.',
+    noDiagnosticForDossier: 'لا توجد ميزانية مدققة لهذا الملف',
     resultat: 'نتيجة السنة',
   },
 } as const;
