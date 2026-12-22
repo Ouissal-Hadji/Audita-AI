@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
+  BookOpen,
   FileCheck2,
   Gauge,
   LayoutDashboard,
@@ -48,6 +49,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const navItems = [
     { href: '/', label: t.nav.overview, icon: LayoutDashboard },
+    {
+      href: '/comptabilite',
+      label: lang === 'ar' ? 'المحاسبة' : 'Comptabilité',
+      icon: BookOpen,
+    },
     { href: '/scanner', label: t.nav.scanner, icon: FileCheck2 },
     { href: '/diagnostic', label: t.nav.diagnostic, icon: Gauge },
     {
