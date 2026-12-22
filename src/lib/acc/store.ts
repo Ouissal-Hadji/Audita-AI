@@ -34,8 +34,9 @@ async function raw(statement: string): Promise<Row[]> {
   }
   // Le pilote attend un TemplateStringsArray : on lui en fournit un sans
   // paramètre (texte brut), ce qui revient à exécuter l'instruction telle quelle.
-  const strings = Object.assign([statement], { raw: [statement] }) as unknown as TemplateStringsArray;
-  return (await client(strings)) as Row[];
+  const strings = Object.assign([statement], { raw: [statement] }) as unknown as string[];
+  const tag = client as unknown as (s: string[]) => Promise<Row[]>;
+  return (await tag(strings)) as Row[];
 }
 
 let schemaPromise: Promise<void> | null = null;
