@@ -2,16 +2,18 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, Lock, Mail, Moon, Sun } from 'lucide-react';
+import { AlertCircle, Lock, Mail, Moon, Sun, User } from 'lucide-react';
 import { AuditaLogo } from '@/components/AuditaLogo';
 import { useFinance } from '@/context/FinanceContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { useTheme } from '@/context/ThemeContext';
 
 const NOTE = {
-  fr: 'Les comptes sont créés par l’administrateur. Si vous avez besoin d’un accès, contactez-le.',
-  ar: 'تُنشأ الحسابات من طرف المسؤول. إذا كنت بحاجة إلى وصول، تواصل معه.',
+  fr: 'Chaque compte a son propre espace : vos dossiers, vos écritures et vos pièces ne sont visibles que par vous.',
+  ar: 'لكل حساب مساحته الخاصة: ملفاتك وقيودك ومستنداتك لا يراها غيرك.',
 } as const;
+
+type AuthMode = 'signin' | 'register';
 
 export default function AuthPage() {
   const router = useRouter();
@@ -19,6 +21,8 @@ export default function AuthPage() {
   const { theme, toggleTheme } = useTheme();
   const { refreshData } = useFinance();
 
+  const [mode, setMode] = useState<AuthMode>('signin');
+  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -36,22 +40,37 @@ export default function AuthPage() {
     event.preventDefault();
     setErrorMsg(null);
 
+    if (mode === 'register' && fullName.trim().length < 2) {
+      setErrorMsg(t.auth.errors.INVALID_NAME);
+      return;
+    }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setErrorMsg(t.auth.errors.INVALID_EMAIL);
       return;
     }
-    if (password.length === 0) {
+    if (mode === 'register' && password.length < 8) {
+      setErrorMsg(t.auth.errors.WEAK_PASSWORD);
+      return;
+    }
+    if (mode === 'signin' && password.length === 0) {
       setErrorMsg(t.auth.errors.INVALID_CREDENTIALS);
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim(), password }),
-      });
+      const res = await fetch(
+        mode === 'register' ? '/api/auth/register' : '/api/auth/login',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(
+            mode === 'register'
+              ? { fullName: fullName.trim(), email: email.trim(), password }
+              : { email: email.trim(), password }
+          ),
+        }
+      );
 
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
@@ -60,7 +79,9 @@ export default function AuthPage() {
       }
 
       await refreshData();
-      router.replace('/');
+      // Un compte neuf n'a pas encore de dossier : la comptabilité ouvre
+      // directement le formulaire de création du premier dossier.
+      router.replace(mode === 'register' ? '/comptabilite' : '/');
       router.refresh();
     } catch {
       setErrorMsg(t.auth.errors.GENERIC_ERROR);
@@ -125,8 +146,33 @@ export default function AuthPage() {
 
       {/* Centered Auth Card */}
       <div className="mx-auto my-8 w-full max-w-lg rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900 sm:p-8">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-3xl">
-          {t.auth.titleSignIn}
+        <div
+          className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800"
+          role="tablist"
+        >
+          {(['signin', 'register'] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={mode === value}
+              onClick={() => {
+                setMode(value);
+                setErrorMsg(null);
+              }}
+              className={`h-10 rounded-lg text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 ${
+                mode === value
+                  ? 'bg-white text-teal-800 shadow-sm dark:bg-slate-900 dark:text-teal-300'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+              }`}
+            >
+              {value === 'signin' ? t.auth.tabSignIn : t.auth.tabRegister}
+            </button>
+          ))}
+        </div>
+
+        <h1 className="mt-6 text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-3xl">
+          {mode === 'signin' ? t.auth.titleSignIn : t.auth.titleRegister}
         </h1>
         <p className="mt-2 text-base text-slate-600 dark:text-slate-300">
           {t.auth.subtitle}
@@ -143,6 +189,33 @@ export default function AuthPage() {
         ) : null}
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          {mode === 'register' ? (
+            <div>
+              <label
+                htmlFor="auth-full-name"
+                className="block text-sm font-semibold text-slate-700 dark:text-slate-200"
+              >
+                {t.auth.fullNameLabel}
+              </label>
+              <div className="relative mt-1.5">
+                <User
+                  className="pointer-events-none absolute top-1/2 start-3.5 h-5 w-5 -translate-y-1/2 text-slate-400"
+                  aria-hidden="true"
+                />
+                <input
+                  id="auth-full-name"
+                  type="text"
+                  required
+                  autoComplete="name"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder={t.auth.fullNamePlaceholder}
+                  className="h-12 w-full rounded-xl border border-slate-300 bg-white ps-11 pe-4 text-base text-slate-900 placeholder:text-slate-400 focus:border-teal-700 focus:outline-none dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-50"
+                />
+              </div>
+            </div>
+          ) : null}
+
           <div>
             <label
               htmlFor="auth-email"
@@ -184,7 +257,7 @@ export default function AuthPage() {
                 id="auth-password"
                 type="password"
                 required
-                autoComplete="current-password"
+                autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={t.auth.passwordPlaceholder}
@@ -198,9 +271,24 @@ export default function AuthPage() {
             disabled={isSubmitting}
             className="mt-2 h-12 w-full rounded-xl bg-teal-700 px-5 text-base font-semibold text-white transition-colors duration-150 hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-600 dark:hover:bg-teal-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
           >
-            {isSubmitting ? t.auth.submitting : t.auth.submitSignIn}
+            {isSubmitting
+              ? t.auth.submitting
+              : mode === 'signin'
+                ? t.auth.submitSignIn
+                : t.auth.submitRegister}
           </button>
         </form>
+
+        <button
+          type="button"
+          onClick={() => {
+            setMode(mode === 'signin' ? 'register' : 'signin');
+            setErrorMsg(null);
+          }}
+          className="mt-4 w-full text-sm font-semibold text-teal-800 underline-offset-4 hover:underline dark:text-teal-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
+        >
+          {mode === 'signin' ? t.auth.tabRegister : t.auth.tabSignIn}
+        </button>
 
         <p className="mt-5 border-t border-slate-200 pt-4 text-sm font-medium text-slate-500 dark:border-slate-800 dark:text-slate-400">
           {lang === 'ar' ? NOTE.ar : NOTE.fr}
