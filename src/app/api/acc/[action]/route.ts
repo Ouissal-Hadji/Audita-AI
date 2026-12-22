@@ -217,12 +217,12 @@ export async function GET(request: Request, context: RouteContext) {
       const ecritures = await ecrituresPourEtats(dId, eId);
       const balance = buildBalance(ecritures);
       const tva = buildTva(ecritures, {});
-      const classeDeLigne = (ligne: any) => Number(String(ligne.compte)[0]);
+      const classeDeLigne = (ligne: { compte: string | number }) => Number(String(ligne.compte)[0]);
       const produits = round2(
-        balance.lignes.filter((l: any) => l.classe === 7).reduce((acc: number, l: any) => acc + l.credit - l.debit, 0)
+        balance.lignes.filter((l) => l.classe === 7).reduce((acc: number, l) => acc + l.credit - l.debit, 0)
       );
       const charges = round2(
-        balance.lignes.filter((l: any) => l.classe === 6).reduce((acc: number, l: any) => acc + l.debit - l.credit, 0)
+        balance.lignes.filter((l) => l.classe === 6).reduce((acc: number, l) => acc + l.debit - l.credit, 0)
       );
       const parMois = new Map<string, { mois: string; produits: number; charges: number }>();
       for (const ecriture of ecritures) {
@@ -236,10 +236,10 @@ export async function GET(request: Request, context: RouteContext) {
         }
       }
       const chargesParCompte = balance.lignes
-        .filter((l: any) => l.classe === 6)
-        .map((l: any) => ({ compte: l.compte, libelle: l.libelle, montant: round2(l.debit - l.credit) }))
-        .filter((l: any) => l.montant > 0)
-        .sort((a: any, b: any) => b.montant - a.montant)
+        .filter((l) => l.classe === 6)
+        .map((l) => ({ compte: l.compte, libelle: l.libelle, montant: round2(l.debit - l.credit) }))
+        .filter((l) => l.montant > 0)
+        .sort((a, b) => b.montant - a.montant)
         .slice(0, 6);
       return NextResponse.json({
         produits,
@@ -249,8 +249,8 @@ export async function GET(request: Request, context: RouteContext) {
         equilibre: balance.equilibre,
         ecritures: ecritures.length,
         brouillons: (await listEcritures(dId, eId, { statut: 'brouillon' })).length,
-        produitsCount: ecritures.filter((e: any) => (e.lignes ?? []).some((l: any) => classeDeLigne(l) === 7)).length,
-        chargesCount: ecritures.filter((e: any) => (e.lignes ?? []).some((l: any) => classeDeLigne(l) === 6)).length,
+        produitsCount: ecritures.filter((e) => (e.lignes ?? []).some((l: { compte: string | number }) => classeDeLigne(l) === 7)).length,
+        chargesCount: ecritures.filter((e) => (e.lignes ?? []).some((l: { compte: string | number }) => classeDeLigne(l) === 6)).length,
         series: Array.from(parMois.values()).sort((a, b) => a.mois.localeCompare(b.mois)),
         chargesParCompte,
         recentes: ecritures.slice(0, 6),
@@ -333,7 +333,7 @@ export async function POST(request: Request, context: RouteContext) {
       return NextResponse.json({ piece });
     }
 
-    const body = (await request.json().catch(() => ({}))) as Record<string, any>;
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
 
     if (action === 'dossier') {
       const raisonSociale = String(body.raisonSociale ?? '').trim();
