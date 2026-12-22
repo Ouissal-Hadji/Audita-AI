@@ -209,6 +209,7 @@ export async function listPeriodes(exerciceId: string): Promise<Row[]> {
 }
 
 export async function setPeriode(
+  dossierId: string,
   exerciceId: string,
   userId: string,
   mois: string,
@@ -222,7 +223,34 @@ export async function setPeriode(
           ferme_le = EXCLUDED.ferme_le,
           ferme_par = EXCLUDED.ferme_par
     RETURNING mois, statut, ferme_le`;
+  await audit(dossierId, userId, statut === 'ferme' ? 'periode.ferme' : 'periode.ouvert', 'acc_periodes', `${exerciceId}:${mois}`, { mois, statut });
   return rows[0];
+}
+
+/** Journal d'audit d'un dossier, du plus récent au plus ancien. */
+export async function listHistorique(
+  dossierId: string,
+  options: { from?: string; to?: string; action?: string; limit?: number } = {}
+): Promise<Row[]> {
+  await ensureAccountingSchema();
+  const limit = Math.min(Math.max(options.limit ?? 300, 1), 1000);
+  const from = options.from ?? null;
+  const to = options.to ?? null;
+  const action = options.action ?? null;
+  const rows = await sql()`SELECT a.id, a.action, a.entite, a.entite_id, a.details, a.at,
+      u.full_name, u.email
+    FROM acc_audit a
+    LEFT JOIN public.users u ON u.id = a.user_id
+    WHERE a.dossier_id = ${dossierId}::uuid
+      AND (${from}::date IS NULL OR a.at >= ${from}::date)
+      AND (${to}::date IS NULL OR a.at < (${to}::date + INTERVAL '1 day'))
+      AND (${action}::text IS NULL OR a.action = ${action}::text)
+    ORDER BY a.at DESC, a.id DESC
+    LIMIT ${limit}`;
+  return rows.map((row) => ({
+    ...row,
+    utilisateur: row.full_name ?? row.email ?? null,
+  }));
 }
 
 export async function moisFermes(exerciceId: string): Promise<string[]> {
