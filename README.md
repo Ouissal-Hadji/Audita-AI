@@ -1,5 +1,7 @@
 # Audita AI | أوديتا AI
 
+![Audita AI dashboard - Vue d'Ensemble with DZD KPIs, charts and the SCF journal](audita-ai-dashboard.png)
+
 **Bilingual (French LTR / Arabic RTL) AI-Powered Financial Auditor & Accounting Assistant built for the Algerian SCF (Système Comptable Financier, Loi 07-11).**
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-Vercel-0F766E?style=flat-square&logo=vercel)](https://audita-ai-comptable.vercel.app/auth)
