@@ -1,5 +1,4 @@
 import { GoogleGenAI, Type, type Schema } from '@google/genai';
-import { SCAN_PRESETS } from '@/data/demoData';
 import { findScfAccount, SCF_ACCOUNTS } from '@/data/scfAccounts';
 import type { FinancialAnalysisResult, RatioStatus } from '@/lib/ratios';
 import {
@@ -171,14 +170,6 @@ export function sanitizeInvoicePayload(raw: Partial<ScannedInvoicePayload>): Sca
         'تم تسجيل القيد المحاسبي وفق مدونة النظام المحاسبي المالي الجزائري (قانون 07-11).'
     ),
     journalEntries,
-  };
-}
-
-export function buildFallbackInvoice(): ScannedInvoicePayload {
-  const preset = SCAN_PRESETS[0].payload;
-  return {
-    ...preset,
-    journalEntries: preset.journalEntries.map((line) => ({ ...line })),
   };
 }
 
