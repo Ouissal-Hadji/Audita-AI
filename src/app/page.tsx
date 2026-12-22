@@ -178,7 +178,10 @@ export default function DashboardPage() {
     : 'negative';
 
   const isBrandNewUser =
-    !isLoading && invoices.length === 0 && diagnostics.length === 0;
+    !isLoading &&
+    invoices.length === 0 &&
+    diagnostics.length === 0 &&
+    (ledger?.ecritures ?? 0) === 0;
 
   const tooltipStyle = {
     backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
