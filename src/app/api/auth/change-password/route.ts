@@ -28,12 +28,12 @@ interface ChangePasswordBody {
 }
 
 function passwordProblem(password: string): string | null {
+  if (KNOWN_DEFAULT_PASSWORDS.includes(password.toLowerCase())) {
+    return 'DEFAULT_PASSWORD';
+  }
   if (password.length < MIN_PASSWORD_LENGTH) return 'WEAK_PASSWORD';
   if (new TextEncoder().encode(password).length > BCRYPT_MAX_BYTES) {
     return 'PASSWORD_TOO_LONG';
-  }
-  if (KNOWN_DEFAULT_PASSWORDS.includes(password.toLowerCase())) {
-    return 'DEFAULT_PASSWORD';
   }
   return null;
 }
