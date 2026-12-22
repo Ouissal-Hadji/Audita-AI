@@ -50,6 +50,58 @@ New users can register an account immediately with zero email-verification delay
 
 ---
 
+### 4. Comptabilité générale SCF / المحاسبة العامة (`/comptabilite`)
+
+Le module comptable est le cœur de l'application : les états ne sont pas des
+chiffres saisis, ils sont calculés à partir des écritures.
+
+- **Schéma auto-migré** : au démarrage, l'application crée ses tables avec un
+  DDL idempotent (`CREATE TABLE IF NOT EXISTS`, index conditionnels, triggers
+  recréés) et enregistre la version dans `acc_migrations`. Aucune donnée
+  existante n'est supprimée, aucune migration manuelle n'est nécessaire.
+- **Dossier et exercice** : chaque écriture est rattachée à un dossier et à un
+  exercice daté ; l'écran est borné à ce couple.
+- **Plan comptable SCF** : 331 comptes de la nomenclature officielle
+  (arrêté du 26 juillet 2008, classes 1 à 7) sont injectés au premier
+  démarrage. La classe 8 (hors bilan) est déclarée mais l'arrêté ne fixe
+  aucun compte numéroté pour elle.
+- **Journaux** `AC`, `VE`, `BQ`, `CA`, `OD` avec **numérotation continue par
+  journal et par exercice** : le numéro est attribué à la validation, dans la
+  même instruction SQL que la mise à jour, et un index unique partiel rend un
+  doublon impossible.
+- **Écritures** : date, journal, libellé, lignes (compte, tiers, débit,
+  crédit). Une écriture déséquilibrée est refusée, un compte absent du plan
+  comptable aussi, et le tiers est obligatoire sur les comptes collectifs
+  (40x, 41x).
+- **Pièces justificatives** : le fichier est stocké en base (nom, type,
+  taille, SHA-256, contenu), pas seulement référencé. Une écriture sans pièce
+  ne peut pas être validée.
+- **Verrouillage des périodes** : un mois fermé refuse toute création,
+  modification ou suppression d'écriture, côté application **et** par un
+  trigger PostgreSQL. Une écriture validée est figée de la même façon.
+- **États** : grand livre (solde progressif par compte), balance générale,
+  balance auxiliaire par tiers avec le contrôle « somme des tiers = compte
+  collectif », et feuille de TVA (collectée, déductible, net à payer ou crédit,
+  chiffres de la G50).
+- **Exports** : CSV des écritures (journal, date, numéro, compte, tiers,
+  débit, crédit) et sauvegarde JSON complète du dossier.
+- **L'IA reste assistante** : depuis une facture, Audita propose une écriture
+  en affichant les comptes et les montants choisis. Rien n'est enregistré
+  avant la validation humaine, et aucune facture de démonstration n'est
+  inventée.
+
+Les règles comptables pures (équilibre, plan, numérotation, grand livre,
+balance, auxiliaire, TVA, CSV) vivent dans `src/lib/acc/core.mjs` et sont
+testées sans base par `npm test` :
+
+```bash
+npm test
+# 11 tests : écriture déséquilibrée refusée, compte hors plan refusé,
+# numérotation continue, période verrouillée, balance = grand livre,
+# TVA raccordée aux écritures, balance auxiliaire, plan SCF, DDL idempotent,
+# export CSV.
+```
+
 ## 3. Key Engineering & UX Highlights
 
 - **Zero-Hallucination AI Architecture:** TypeScript owns all arithmetic, ratio norms, and double-entry checks (`ratios.ts`, `scfValidator.ts`), while `gemini-2.5-flash` (`@google/genai`) handles multimodal OCR extraction, SCF account selection, and narrative synthesis using strict JSON schemas with automatic local fallback.
