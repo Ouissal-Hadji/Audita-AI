@@ -78,6 +78,15 @@ async function requireDossier(dossierId: string | null, userId: string) {
   return dossier;
 }
 
+/** Un exercice n'est accessible que s'il appartient au dossier de l'utilisateur. */
+async function requireExercice(dossierId: string, exerciceId: string) {
+  if (!exerciceId) throw new Error('EXERCICE_MANQUANT');
+  const exercices = await listExercices(dossierId);
+  const exercice = exercices.find((e) => String(e.id) === String(exerciceId));
+  if (!exercice) throw new Error('INTROUVABLE');
+  return exercice;
+}
+
 /** Contexte de contrôle d'une écriture : plan, exercice, journaux, périodes. */
 async function contexteValidation(dossierId: string, exerciceId: string) {
   const [exercices, journaux, fermes] = await Promise.all([
@@ -192,6 +201,9 @@ export async function GET(request: Request, context: RouteContext) {
       if (!dId) {
         const dossiers = await listDossiers(user.id);
         dId = dossiers[0]?.id ?? null;
+      } else {
+        // Un dossier d'un autre compte ne doit même pas livrer ses exercices.
+        await requireDossier(dId, user.id);
       }
       if (dId && !eId) {
         const exercices = await listExercices(dId);
@@ -372,6 +384,7 @@ export async function POST(request: Request, context: RouteContext) {
       const dossierId = String(body.dossierId ?? '');
       await requireDossier(dossierId, user.id);
       const exerciceId = String(body.exerciceId ?? '');
+      await requireExercice(dossierId, exerciceId);
       const mois = String(body.mois ?? '');
       const statut = body.statut === 'ouvert' ? 'ouvert' : 'ferme';
       if (!/^\d{4}-\d{2}$/.test(mois)) return jsonError('PARAMETRES', 'Mois invalide.', 400);
@@ -383,6 +396,7 @@ export async function POST(request: Request, context: RouteContext) {
       const dossierId = String(body.dossierId ?? '');
       const exerciceId = String(body.exerciceId ?? '');
       await requireDossier(dossierId, user.id);
+      await requireExercice(dossierId, exerciceId);
       const ctx = await contexteValidation(dossierId, exerciceId);
       const payload = {
         date: String(body.date ?? ''),
