@@ -57,6 +57,8 @@ interface LedgerTotals {
   chargesCount?: number;
   series: Array<{ mois: string; produits: number; charges: number }>;
   chargesParCompte?: Array<{ compte: string; libelle: string; montant: number }>;
+  dossier?: { id: string; raison_sociale: string } | null;
+  exercice?: { id: string; libelle: string } | null;
 }
 
 export default function DashboardPage() {
@@ -157,6 +159,15 @@ export default function DashboardPage() {
       : stats.netTva < 0
       ? t.overview.vatCredit
       : t.overview.vatBalanced;
+
+  // Le score de santé ne s'affiche que si le diagnostic porte sur le dossier courant :
+  // un bilan d'une autre société n'a rien à faire sur ce tableau de bord.
+  const dossierNom = ledger?.dossier?.raison_sociale?.trim() ?? '';
+  const diagnosticDuDossier = Boolean(
+    activeDiagnostic &&
+      dossierNom &&
+      activeDiagnostic.companyName.trim().toLowerCase() === dossierNom.toLowerCase()
+  );
 
   const healthTone = !activeDiagnostic
     ? 'neutral'
@@ -286,17 +297,17 @@ export default function DashboardPage() {
         <KpiCard
           title={t.overview.kpiHealth}
           value={
-            activeDiagnostic
+            diagnosticDuDossier && activeDiagnostic
               ? `${activeDiagnostic.healthScore} / 100`
               : t.overview.noHealthScore
           }
-          subtitle={
-            activeDiagnostic ? activeDiagnostic.companyName : t.overview.noHealthSub
-          }
+          subtitle={dossierNom || t.overview.noHealthSub}
           icon={ShieldCheck}
-          tone={healthTone}
+          tone={diagnosticDuDossier ? healthTone : 'neutral'}
           badgeText={
-            activeDiagnostic ? t.status[activeDiagnostic.status] : undefined
+            diagnosticDuDossier && activeDiagnostic
+              ? t.status[activeDiagnostic.status]
+              : undefined
           }
         />
       </section>
