@@ -75,15 +75,18 @@ async function seedPlanComptable(): Promise<void> {
     nature: string;
   }>;
   for (let index = 0; index < accounts.length; index += 200) {
-    const chunk = accounts.slice(index, index + 200);
+    const chunk = accounts.slice(index, index + 200).map((a) => ({
+      code: a.code,
+      libelle_fr: a.libelleFr,
+      libelle_ar: a.libelleAr,
+      classe: a.classe,
+      nature: a.nature,
+    }));
+    // Un seul paramètre JSON : pas de tableau SQL à sérialiser côté pilote.
     await db`INSERT INTO acc_plan_comptable (code, libelle_fr, libelle_ar, classe, nature)
-             SELECT * FROM unnest(
-               ${chunk.map((a) => a.code)}::text[],
-               ${chunk.map((a) => a.libelleFr)}::text[],
-               ${chunk.map((a) => a.libelleAr)}::text[],
-               ${chunk.map((a) => a.classe)}::smallint[],
-               ${chunk.map((a) => a.nature)}::text[]
-             )
+             SELECT code, libelle_fr, libelle_ar, classe, nature
+               FROM json_to_recordset(${JSON.stringify(chunk)}::json)
+                 AS x(code text, libelle_fr text, libelle_ar text, classe smallint, nature text)
              ON CONFLICT (code) DO UPDATE
                SET libelle_fr = EXCLUDED.libelle_fr,
                    libelle_ar = EXCLUDED.libelle_ar,
@@ -243,7 +246,11 @@ export async function listEcritures(
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
   const lignes = await db`SELECT id, ecriture_id, ordre, compte, tiers, libelle, debit, credit
-    FROM acc_lignes WHERE ecriture_id = ANY(${ids}::uuid[]) ORDER BY ordre`;
+    FROM acc_lignes
+    WHERE ecriture_id IN (
+      SELECT value::uuid FROM json_array_elements_text(${JSON.stringify(ids)}::json) AS t(value)
+    )
+    ORDER BY ordre`;
   const byEcriture = new Map<string, Row[]>();
   for (const ligne of lignes) {
     const list = byEcriture.get(ligne.ecriture_id) ?? [];
