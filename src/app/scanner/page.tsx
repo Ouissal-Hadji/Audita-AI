@@ -7,7 +7,6 @@ import {
   Check,
   CheckCircle2,
   FileCheck2,
-  Info,
   RefreshCw,
 } from 'lucide-react';
 import { AccountingEntryTable } from '@/components/AccountingEntryTable';
@@ -28,8 +27,7 @@ import {
 
 interface ScanApiResponse {
   invoice: ScannedInvoicePayload;
-  source: 'ai' | 'fallback';
-  fallbackReason?: string;
+  source: 'ai';
 }
 
 export default function ScannerPage() {
@@ -44,7 +42,7 @@ export default function ScannerPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [draft, setDraft] = useState<ScannedInvoicePayload | null>(null);
-  const [scanSource, setScanSource] = useState<'preset' | 'ai' | 'fallback'>('preset');
+  const [scanSource, setScanSource] = useState<'preset' | 'ai'>('preset');
   const [overrideWarnings, setOverrideWarnings] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
 
@@ -52,6 +50,13 @@ export default function ScannerPage() {
     if (!draft) return null;
     return validateInvoiceResult(draft);
   }, [draft]);
+
+  const scanErrorMessage = (code?: string): string => {
+    if (code === 'UNREADABLE_DOCUMENT') return t.scanner.errorUnreadableDocument;
+    if (code === 'OCR_NOT_CONFIGURED') return t.scanner.errorOcrNotConfigured;
+    if (code === 'OCR_FAILED') return t.scanner.errorOcrFailed;
+    return t.scanner.errorInvalidFile;
+  };
 
   const runApiScan = async (base64Data: string, mime: string) => {
     setIsScanning(true);
@@ -72,7 +77,11 @@ export default function ScannerPage() {
       });
 
       if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
+        const failure = (await response.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        setErrorMessage(scanErrorMessage(failure.error));
+        return;
       }
 
       const data = (await response.json()) as ScanApiResponse;
@@ -197,16 +206,6 @@ export default function ScannerPage() {
           {t.scanner.subtitle}
         </p>
       </div>
-
-      {scanSource === 'fallback' && draft ? (
-        <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
-          <Info
-            className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300"
-            aria-hidden="true"
-          />
-          <span>{t.scanner.fallbackBanner}</span>
-        </div>
-      ) : null}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Left Column: Uploader & Optional Algerian Presets */}
