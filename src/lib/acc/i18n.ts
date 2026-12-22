@@ -30,6 +30,31 @@ export const ACC_TEXT = {
       tva: 'TVA',
       periodes: 'Périodes',
       export: 'Export',
+      historique: 'Historique',
+    },
+    historiqueHelp:
+      'Toutes les opérations du dossier, de la plus récente à la plus ancienne. Une ligne d’historique ne se modifie pas et ne se supprime pas : c’est la trace légale des mouvements (décret exécutif 09-110, article 18).',
+    historiqueFrom: 'Du',
+    historiqueTo: 'Au',
+    historiqueAction: 'Type d’opération',
+    historiqueAll: 'Toutes les opérations',
+    historiqueEmpty: 'Aucune opération sur cette période.',
+    historiqueColDate: 'Date et heure',
+    historiqueColAction: 'Opération',
+    historiqueColUser: 'Utilisateur',
+    historiqueColDetails: 'Détail',
+    historiqueActions: {
+      'dossier.create': 'Dossier créé',
+      'exercice.create': 'Exercice ouvert',
+      'ecriture.create': 'Écriture créée',
+      'ecriture.update': 'Écriture modifiée',
+      'ecriture.validate': 'Écriture validée',
+      'ecriture.delete': 'Écriture supprimée',
+      'piece.upload': 'Pièce justificative ajoutée',
+      'periode.ferme': 'Période verrouillée',
+      'periode.ouvert': 'Période déverrouillée',
+      'export.csv': 'Export des écritures',
+      'export.backup': 'Sauvegarde du dossier',
     },
     newEcriture: 'Nouvelle écriture',
     journal: 'Journal',
@@ -148,6 +173,31 @@ export const ACC_TEXT = {
       tva: 'الرسم',
       periodes: 'الفترات',
       export: 'التصدير',
+      historique: 'السجل',
+    },
+    historiqueHelp:
+      'كل عمليات الملف، من الأحدث إلى الأقدم. لا يمكن تعديل سطر من السجل أو حذفه: إنه الأثر القانوني للحركات (المرسوم التنفيذي 09-110، المادة 18).',
+    historiqueFrom: 'من',
+    historiqueTo: 'إلى',
+    historiqueAction: 'نوع العملية',
+    historiqueAll: 'كل العمليات',
+    historiqueEmpty: 'لا توجد عمليات في هذه الفترة.',
+    historiqueColDate: 'التاريخ والساعة',
+    historiqueColAction: 'العملية',
+    historiqueColUser: 'المستخدم',
+    historiqueColDetails: 'التفصيل',
+    historiqueActions: {
+      'dossier.create': 'إنشاء الملف',
+      'exercice.create': 'فتح سنة مالية',
+      'ecriture.create': 'إنشاء قيد',
+      'ecriture.update': 'تعديل قيد',
+      'ecriture.validate': 'ترصيد قيد',
+      'ecriture.delete': 'حذف قيد',
+      'piece.upload': 'إضافة وثيقة',
+      'periode.ferme': 'إغلاق فترة',
+      'periode.ouvert': 'إعادة فتح فترة',
+      'export.csv': 'تصدير القيود',
+      'export.backup': 'نسخة احتياطية للملف',
     },
     newEcriture: 'قيد جديد',
     journal: 'اليومية',
@@ -245,6 +295,12 @@ export const ACC_TEXT = {
 
 export function accText(lang: Lang) {
   return ACC_TEXT[lang === 'ar' ? 'ar' : 'fr'];
+}
+
+/** Libellé lisible d'une action du journal d'audit. */
+export function actionLabel(action: string, lang: Lang): string {
+  const map = ACC_TEXT[lang === 'ar' ? 'ar' : 'fr'].historiqueActions as Record<string, string>;
+  return map[action] ?? action;
 }
 
 export function moisLabel(mois: string, lang: Lang): string {
