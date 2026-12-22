@@ -279,8 +279,8 @@ export const TRANSLATIONS: Record<Lang, TranslationDictionary> = {
       vatBalanced: 'TVA équilibrée',
       vatCollectedSub: 'Collectée',
       vatDeductibleSub: 'Déductible',
-      noHealthScore: '-- / 100',
-      noHealthSub: 'Aucun bilan audité pour le moment',
+      noHealthScore: 'Non évalué',
+      noHealthSub: 'Lancez le diagnostic financier',
       welcomeTitle: 'Bienvenue sur votre espace Audita AI',
       welcomeSubtitle:
         'Votre journal comptable et votre historique de diagnostics sont vierges. Choisissez une première action pour démarrer votre suivi conforme au SCF algérien.',
@@ -535,8 +535,8 @@ export const TRANSLATIONS: Record<Lang, TranslationDictionary> = {
       vatBalanced: 'رصيد متوازن',
       vatCollectedSub: 'المحصل',
       vatDeductibleSub: 'القابل للاسترجاع',
-      noHealthScore: '-- / 100',
-      noHealthSub: 'لا توجد ميزانية مدققة بعد',
+      noHealthScore: 'غير مُقيَّم',
+      noHealthSub: 'ابدأ التشخيص المالي',
       welcomeTitle: 'مرحباً بك في فضاء أوديتا AI',
       welcomeSubtitle:
         'دفتر اليومية وسجل التشخيصات فارغان حالياً. اختر إحدى الخطوات التالية لبدء التدقيق المحاسبي والمالي وفق النظام المحاسبي المالي الجزائري.',
