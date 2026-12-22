@@ -15,6 +15,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { accText, moisLabel } from '@/lib/acc/i18n';
@@ -230,6 +231,12 @@ export default function ComptabilitePage() {
   }, [loadState]);
 
   useEffect(() => {
+    if (!message) return;
+    const timer = window.setTimeout(() => setMessage(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [message]);
+
+  useEffect(() => {
     if (!dossierId || !exerciceId) return;
     if (tab === 'saisie') void loadEcritures();
     else if (tab === 'periodes' || tab === 'export') void loadState();
@@ -441,6 +448,21 @@ export default function ComptabilitePage() {
     return <div className="p-8 text-slate-500">{txt.loading}</div>;
   }
 
+  const rapportVide =
+    tab === 'grand-livre'
+      ? (rapport?.comptes ?? []).length === 0
+      : tab === 'balance'
+        ? (rapport?.lignes ?? []).length === 0
+        : tab === 'auxiliaire'
+          ? (rapport?.comptes ?? []).length === 0
+          : false;
+
+  const etatVide = (
+    <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-10 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-950/40 dark:text-slate-400">
+      {txt.emptyReport}
+    </div>
+  );
+
   const moisDeExercice = (() => {
     if (!state.exercice) return [];
     const months: string[] = [];
@@ -485,14 +507,22 @@ export default function ComptabilitePage() {
 
       {message ? (
         <div
-          className={`rounded-xl border px-4 py-3 text-sm font-semibold ${
+          role="status"
+          className={`flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm font-semibold ${
             message.type === 'ok'
               ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300'
               : 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300'
           }`}
-          role="status"
         >
-          {message.text}
+          <span>{message.text}</span>
+          <button
+            type="button"
+            onClick={() => setMessage(null)}
+            aria-label={txt.dismiss}
+            className="shrink-0 rounded-md p-1 opacity-70 transition-opacity hover:opacity-100"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
       ) : null}
 
@@ -653,81 +683,73 @@ export default function ComptabilitePage() {
                     />
                   </div>
 
-                  <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
-                    <table className="w-full min-w-[620px] text-start">
-                      <thead className="bg-slate-50 dark:bg-slate-950/60">
-                        <tr>
-                          <th className={th}>{txt.compte}</th>
-                          <th className={th}>{txt.tiers}</th>
-                          <th className={th}>{txt.debit}</th>
-                          <th className={th}>{txt.credit}</th>
-                          <th className={th} />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {form.lignes.map((ligne, index) => (
-                          <tr key={index} className="border-t border-slate-100 dark:border-slate-800">
-                            <td className="px-2 py-1.5">
-                              <input
-                                className="h-9 w-24 rounded-lg border border-slate-300 bg-white px-2 text-sm tabular-nums dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-50"
-                                value={ligne.compte}
-                                onChange={(e) => updateLigne(index, { compte: e.target.value })}
-                                placeholder="411"
-                              />
-                            </td>
-                            <td className="px-2 py-1.5">
-                              <input
-                                className="h-9 w-full min-w-[120px] rounded-lg border border-slate-300 bg-white px-2 text-sm dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-50"
-                                value={ligne.tiers}
-                                onChange={(e) => updateLigne(index, { tiers: e.target.value })}
-                              />
-                            </td>
-                            <td className="px-2 py-1.5">
-                              <input
-                                type="number"
-                                step="0.01"
-                                min="0"
-                                className="h-9 w-28 rounded-lg border border-slate-300 bg-white px-2 text-sm tabular-nums dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-50"
-                                value={ligne.debit || ''}
-                                onChange={(e) => updateLigne(index, { debit: Number(e.target.value), credit: 0 })}
-                              />
-                            </td>
-                            <td className="px-2 py-1.5">
-                              <input
-                                type="number"
-                                step="0.01"
-                                min="0"
-                                className="h-9 w-28 rounded-lg border border-slate-300 bg-white px-2 text-sm tabular-nums dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-50"
-                                value={ligne.credit || ''}
-                                onChange={(e) => updateLigne(index, { credit: Number(e.target.value), debit: 0 })}
-                              />
-                            </td>
-                            <td className="px-2 py-1.5">
-                              <button
-                                type="button"
-                                className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-500/10"
-                                onClick={() =>
-                                  setForm((prev) => ({ ...prev, lignes: prev.lignes.filter((_, i) => i !== index) }))
-                                }
-                                aria-label={txt.removeLine}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                      <tfoot className="bg-slate-50 dark:bg-slate-950/60">
-                        <tr>
-                          <td className={td} colSpan={2}>
-                            <strong>{txt.total}</strong>
-                          </td>
-                          <td className={`${td} font-bold tabular-nums`}>{formatDZD(totaux.debit, lang)}</td>
-                          <td className={`${td} font-bold tabular-nums`}>{formatDZD(totaux.credit, lang)}</td>
-                          <td className={td} />
-                        </tr>
-                      </tfoot>
-                    </table>
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800">
+                    <div className="grid grid-cols-[84px_minmax(0,1fr)_104px_104px_36px] items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400">
+                      <span>{txt.compte}</span>
+                      <span>{txt.tiers}</span>
+                      <span className="text-end">{txt.debit}</span>
+                      <span className="text-end">{txt.credit}</span>
+                      <span />
+                    </div>
+                    {form.lignes.map((ligne, index) => (
+                      <div
+                        key={index}
+                        className="grid grid-cols-[84px_minmax(0,1fr)_104px_104px_36px] items-center gap-2 border-b border-slate-100 px-3 py-1.5 last:border-0 dark:border-slate-800"
+                      >
+                        <input
+                          className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-center font-mono text-sm tabular-nums dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-50"
+                          value={ligne.compte}
+                          onChange={(e) => updateLigne(index, { compte: e.target.value })}
+                          placeholder="411"
+                          aria-label={txt.compte}
+                        />
+                        <input
+                          className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-50"
+                          value={ligne.tiers}
+                          onChange={(e) => updateLigne(index, { tiers: e.target.value })}
+                          placeholder={txt.tiers}
+                          aria-label={txt.tiers}
+                        />
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-end text-sm tabular-nums dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-50"
+                          value={ligne.debit || ''}
+                          onChange={(e) => updateLigne(index, { debit: Number(e.target.value), credit: 0 })}
+                          aria-label={txt.debit}
+                        />
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-end text-sm tabular-nums dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-50"
+                          value={ligne.credit || ''}
+                          onChange={(e) => updateLigne(index, { credit: Number(e.target.value), debit: 0 })}
+                          aria-label={txt.credit}
+                        />
+                        <button
+                          type="button"
+                          className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-500/10"
+                          onClick={() =>
+                            setForm((prev) => ({ ...prev, lignes: prev.lignes.filter((_, i) => i !== index) }))
+                          }
+                          aria-label={txt.removeLine}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                    <div className="grid grid-cols-[84px_minmax(0,1fr)_104px_104px_36px] items-center gap-2 bg-slate-50 px-3 py-2 dark:bg-slate-950/60">
+                      <span className="col-span-2 text-sm font-bold text-slate-700 dark:text-slate-200">{txt.total}</span>
+                      <span className="text-end text-sm font-bold tabular-nums text-slate-900 dark:text-slate-50">
+                        {formatDZD(totaux.debit, lang)}
+                      </span>
+                      <span className="text-end text-sm font-bold tabular-nums text-slate-900 dark:text-slate-50">
+                        {formatDZD(totaux.credit, lang)}
+                      </span>
+                      <span />
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-3">
@@ -861,7 +883,7 @@ export default function ComptabilitePage() {
                   <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">{txt.noEcritures}</p>
                 ) : (
                   <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
-                    <table className="w-full min-w-[900px] text-start">
+                    <table className="w-full min-w-[780px] text-start">
                       <thead className="bg-slate-50 dark:bg-slate-950/60">
                         <tr>
                           <th className={th}>{txt.date}</th>
@@ -993,6 +1015,8 @@ export default function ComptabilitePage() {
 
               {!rapport ? (
                 <p className="mt-4 text-sm text-slate-500">{txt.loading}</p>
+              ) : rapportVide ? (
+                etatVide
               ) : tab === 'grand-livre' ? (
                 <div className="mt-4 space-y-4">
                   {(rapport.comptes ?? []).length === 0 ? (
@@ -1171,6 +1195,9 @@ export default function ComptabilitePage() {
                         </tr>
                       </tbody>
                     </table>
+                    {rapport.collectee === 0 && rapport.deductible === 0 ? (
+                      <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">{txt.emptyTva}</p>
+                    ) : null}
                   </div>
                 </div>
               ) : null}
