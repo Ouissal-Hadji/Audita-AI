@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   FileCheck2,
@@ -45,6 +45,20 @@ function formatMonthLabel(ym: string, lang: 'fr' | 'ar'): string {
   return `${names[monthIdx]} ${parts[0].slice(2)}`;
 }
 
+interface LedgerTotals {
+  produits: number;
+  charges: number;
+  resultat: number;
+  tva: { collectee: number; deductible: number; net: number; aPayer: number; credit: number };
+  equilibre: boolean;
+  ecritures: number;
+  brouillons: number;
+  produitsCount?: number;
+  chargesCount?: number;
+  series: Array<{ mois: string; produits: number; charges: number }>;
+  chargesParCompte?: Array<{ compte: string; libelle: string; montant: number }>;
+}
+
 export default function DashboardPage() {
   const { lang, t } = useLanguage();
   const { theme } = useTheme();
@@ -54,82 +68,63 @@ export default function DashboardPage() {
   const [typeFilter, setTypeFilter] = useState<'all' | InvoiceType>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [ledger, setLedger] = useState<LedgerTotals | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/acc/dashboard')
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (!cancelled && data) setLedger(data as LedgerTotals);
+      })
+      .catch(() => {
+        // Le tableau de bord retombe sur des zéros si la comptabilité n'est pas encore ouverte.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const isDark = theme === 'dark';
 
   const stats = useMemo(() => {
-    let totalRevenues = 0;
-    let totalExpenses = 0;
-    let revenueCount = 0;
-    let expenseCount = 0;
-    let tvaCollectee = 0;
-    let tvaDeductible = 0;
-
-    for (const inv of invoices) {
-      if (inv.type === 'revenu') {
-        totalRevenues += inv.amountHT;
-        tvaCollectee += inv.tvaAmount;
-        revenueCount += 1;
-      } else {
-        totalExpenses += inv.amountHT;
-        tvaDeductible += inv.tvaAmount;
-        expenseCount += 1;
-      }
-    }
-
-    const netTva = tvaCollectee - tvaDeductible;
+    // Les chiffres du tableau de bord viennent du grand livre, pas des factures.
+    const totalRevenues = ledger?.produits ?? 0;
+    const totalExpenses = ledger?.charges ?? 0;
+    const tvaCollectee = ledger?.tva?.collectee ?? 0;
+    const tvaDeductible = ledger?.tva?.deductible ?? 0;
+    const netTva = ledger?.tva?.net ?? 0;
     return {
       totalRevenues,
       totalExpenses,
-      revenueCount,
-      expenseCount,
+      revenueCount: ledger?.produitsCount ?? 0,
+      expenseCount: ledger?.chargesCount ?? 0,
       tvaCollectee,
       tvaDeductible,
       netTva,
     };
-  }, [invoices]);
+  }, [ledger]);
 
   const monthlyData = useMemo(() => {
-    const map = new Map<string, { monthKey: string; revenus: number; depenses: number }>();
-
-    for (const inv of invoices) {
-      const monthKey = inv.date.slice(0, 7) || '2026-11';
-      const existing = map.get(monthKey) ?? { monthKey, revenus: 0, depenses: 0 };
-      if (inv.type === 'revenu') {
-        existing.revenus += inv.amountHT;
-      } else {
-        existing.depenses += inv.amountHT;
-      }
-      map.set(monthKey, existing);
-    }
-
-    return Array.from(map.values())
-      .sort((a, b) => a.monthKey.localeCompare(b.monthKey))
-      .map((item) => ({
-        ...item,
-        label: formatMonthLabel(item.monthKey, lang),
-      }));
-  }, [invoices, lang]);
+    const series: Array<{ mois: string; produits: number; charges: number }> = ledger?.series ?? [];
+    return series.map((item) => ({
+      monthKey: item.mois,
+      revenus: item.produits,
+      depenses: item.charges,
+      label: formatMonthLabel(item.mois, lang),
+    }));
+  }, [ledger, lang]);
 
   const expenseBreakdown = useMemo(() => {
-    const categoryTotals = new Map<string, number>();
-    let sum = 0;
-
-    for (const inv of invoices) {
-      if (inv.type !== 'depense') continue;
-      const key = inv.category || 'Autres';
-      categoryTotals.set(key, (categoryTotals.get(key) ?? 0) + inv.amountHT);
-      sum += inv.amountHT;
-    }
-
-    return Array.from(categoryTotals.entries())
-      .map(([name, value]) => ({
-        name,
-        value,
-        percent: sum > 0 ? Math.round((value / sum) * 100) : 0,
-      }))
-      .sort((a, b) => b.value - a.value);
-  }, [invoices]);
+    const rows: Array<{ compte: string; libelle: string; montant: number }> =
+      ledger?.chargesParCompte ?? [];
+    const sum = rows.reduce((acc, row) => acc + row.montant, 0);
+    return rows.map((row) => ({
+      name: row.libelle || row.compte,
+      value: row.montant,
+      percent: sum > 0 ? Math.round((row.montant / sum) * 100) : 0,
+    }));
+  }, [ledger]);
 
   const filteredInvoices = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
