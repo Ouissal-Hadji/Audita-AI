@@ -301,7 +301,11 @@ export default function DashboardPage() {
               ? `${activeDiagnostic.healthScore} / 100`
               : t.overview.noHealthScore
           }
-          subtitle={dossierNom || t.overview.noHealthSub}
+          subtitle={
+            diagnosticDuDossier && activeDiagnostic
+              ? dossierNom || t.overview.noHealthSub
+              : [dossierNom, t.overview.noHealthSub].filter(Boolean).join(' · ')
+          }
           icon={ShieldCheck}
           tone={diagnosticDuDossier ? healthTone : 'neutral'}
           badgeText={
