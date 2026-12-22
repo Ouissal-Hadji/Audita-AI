@@ -311,7 +311,9 @@ export default function DashboardPage() {
                 {t.overview.cashflowTitle}
               </h2>
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                {t.overview.cashflowSubtitle}
+                {lang === 'ar'
+                  ? 'المبالغ خارج الرسم من دفتر الأستاذ، شهرياً'
+                  : 'Montants HT du grand livre, mois par mois'}
               </p>
             </div>
             <div className="flex items-center gap-4 text-sm font-medium text-slate-600 dark:text-slate-300">
@@ -388,7 +390,9 @@ export default function DashboardPage() {
               {t.overview.expensesChartTitle}
             </h2>
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              {t.overview.expensesChartSubtitle}
+              {lang === 'ar'
+                ? 'توزيع الأعباء حسب الحساب من دفتر الأستاذ'
+                : 'Ventilation des charges par compte, issue du grand livre'}
             </p>
           </div>
 
