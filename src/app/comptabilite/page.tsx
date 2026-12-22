@@ -126,7 +126,7 @@ const emptyLigne = (): Ligne => ({ compte: '', tiers: '', libelle: '', debit: 0,
 const today = () => new Date().toISOString().slice(0, 10);
 
 export default function ComptabilitePage() {
-  const { lang, t } = useLanguage();
+  const { lang } = useLanguage();
   const txt = accText(lang);
   const isAr = lang === 'ar';
 
