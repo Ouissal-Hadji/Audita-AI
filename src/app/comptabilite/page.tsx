@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Download,
   FileText,
+  History,
   Landmark,
   Lock,
   LockOpen,
@@ -18,10 +19,10 @@ import {
   X,
 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
-import { accText, moisLabel } from '@/lib/acc/i18n';
+import { accText, actionLabel, moisLabel } from '@/lib/acc/i18n';
 import { formatDZD } from '@/lib/scfValidator';
 
-type Tab = 'saisie' | 'grand-livre' | 'balance' | 'auxiliaire' | 'tva' | 'periodes' | 'export';
+type Tab = 'saisie' | 'grand-livre' | 'balance' | 'auxiliaire' | 'tva' | 'periodes' | 'historique' | 'export';
 
 interface Ligne {
   id?: string;
@@ -53,6 +54,16 @@ interface Etat {
   journaux: Array<{ id: string; code: string; libelle_fr: string; libelle_ar: string }>;
   periodes: Array<{ mois: string; statut: string }>;
   plan: { comptes: number; classes: number[] };
+}
+
+interface HistoriqueLigne {
+  id: number;
+  action: string;
+  entite: string;
+  entite_id: string | null;
+  details: Record<string, unknown>;
+  at: string;
+  utilisateur: string | null;
 }
 
 interface RapportMouvement {
@@ -126,6 +137,33 @@ interface Proposition {
 const emptyLigne = (): Ligne => ({ compte: '', tiers: '', libelle: '', debit: 0, credit: 0 });
 const today = () => new Date().toISOString().slice(0, 10);
 
+const HISTORIQUE_ACTIONS = [
+  'dossier.create',
+  'exercice.create',
+  'ecriture.create',
+  'ecriture.update',
+  'ecriture.validate',
+  'ecriture.delete',
+  'piece.upload',
+  'periode.ferme',
+  'periode.ouvert',
+  'export.csv',
+  'export.backup',
+];
+
+/** Résumé lisible des détails techniques d'une ligne d'audit. */
+function resumeDetails(details: Record<string, unknown> | null | undefined): string {
+  if (!details) return '—';
+  const parts: string[] = [];
+  const libelle = details.libelle ?? details.raisonSociale;
+  if (libelle) parts.push(String(libelle));
+  if (details.journal) parts.push(String(details.journal));
+  if (details.numero) parts.push(`n° ${String(details.numero)}`);
+  if (details.mois) parts.push(String(details.mois));
+  if (details.statut) parts.push(String(details.statut));
+  return parts.length > 0 ? parts.join(' · ') : '—';
+}
+
 export default function ComptabilitePage() {
   const { lang } = useLanguage();
   const txt = accText(lang);
@@ -135,6 +173,8 @@ export default function ComptabilitePage() {
   const [tab, setTab] = useState<Tab>('saisie');
   const [ecritures, setEcritures] = useState<Ecriture[]>([]);
   const [rapport, setRapport] = useState<Rapport | null>(null);
+  const [historique, setHistorique] = useState<HistoriqueLigne[]>([]);
+  const [histoFiltres, setHistoFiltres] = useState({ from: '', to: '', action: '' });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ type: 'ok' | 'ko'; text: string } | null>(null);
 
@@ -236,12 +276,27 @@ export default function ComptabilitePage() {
     return () => window.clearTimeout(timer);
   }, [message]);
 
+  const loadHistorique = useCallback(async () => {
+    if (!dossierId) return;
+    try {
+      const params = new URLSearchParams({ dossierId });
+      if (histoFiltres.from) params.set('from', histoFiltres.from);
+      if (histoFiltres.to) params.set('to', histoFiltres.to);
+      if (histoFiltres.action) params.set('action', histoFiltres.action);
+      const data = await call(`/api/acc/historique?${params.toString()}`);
+      setHistorique(data.historique ?? []);
+    } catch (error) {
+      setMessage({ type: 'ko', text: (error as Error).message });
+    }
+  }, [call, dossierId, histoFiltres]);
+
   useEffect(() => {
     if (!dossierId || !exerciceId) return;
     if (tab === 'saisie') void loadEcritures();
     else if (tab === 'periodes' || tab === 'export') void loadState();
+    else if (tab === 'historique') void loadHistorique();
     else void loadRapport(tab);
-  }, [tab, dossierId, exerciceId, loadEcritures, loadRapport, loadState]);
+  }, [tab, dossierId, exerciceId, loadEcritures, loadHistorique, loadRapport, loadState]);
 
   const totaux = useMemo(() => {
     const debit = form.lignes.reduce((acc, l) => acc + Number(l.debit || 0), 0);
@@ -612,6 +667,7 @@ export default function ComptabilitePage() {
                 ['auxiliaire', txt.tabs.auxiliaire, Landmark],
                 ['tva', txt.tabs.tva, CheckCircle2],
                 ['periodes', txt.tabs.periodes, Lock],
+                ['historique', txt.tabs.historique, History],
                 ['export', txt.tabs.export, Download],
               ] as Array<[Tab, string, React.ComponentType<{ className?: string }>]>
             ).map(([id, libelle, Icon]) => (
@@ -1237,6 +1293,87 @@ export default function ComptabilitePage() {
                   );
                 })}
               </div>
+            </section>
+          ) : null}
+
+          {tab === 'historique' ? (
+            <section className={card}>
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">{txt.tabs.historique}</h2>
+                  <p className="mt-1 max-w-2xl text-sm text-slate-500 dark:text-slate-400">{txt.historiqueHelp}</p>
+                </div>
+                <div className="flex flex-wrap items-end gap-2">
+                  <div>
+                    <label className={label} htmlFor="histo-from">{txt.historiqueFrom}</label>
+                    <input
+                      id="histo-from"
+                      type="date"
+                      className={input}
+                      value={histoFiltres.from}
+                      onChange={(e) => setHistoFiltres({ ...histoFiltres, from: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className={label} htmlFor="histo-to">{txt.historiqueTo}</label>
+                    <input
+                      id="histo-to"
+                      type="date"
+                      className={input}
+                      value={histoFiltres.to}
+                      onChange={(e) => setHistoFiltres({ ...histoFiltres, to: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className={label} htmlFor="histo-action">{txt.historiqueAction}</label>
+                    <select
+                      id="histo-action"
+                      className={input}
+                      value={histoFiltres.action}
+                      onChange={(e) => setHistoFiltres({ ...histoFiltres, action: e.target.value })}
+                    >
+                      <option value="">{txt.historiqueAll}</option>
+                      {HISTORIQUE_ACTIONS.map((action) => (
+                        <option key={action} value={action}>{actionLabel(action, lang)}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {historique.length === 0 ? (
+                <p className="mt-6 rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                  {txt.historiqueEmpty}
+                </p>
+              ) : (
+                <div className="mt-4 overflow-x-auto">
+                  <table className="min-w-full">
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-slate-800">
+                        <th className={th}>{txt.historiqueColDate}</th>
+                        <th className={th}>{txt.historiqueColAction}</th>
+                        <th className={th}>{txt.historiqueColUser}</th>
+                        <th className={th}>{txt.historiqueColDetails}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {historique.map((ligne) => (
+                        <tr key={ligne.id} className="border-b border-slate-100 last:border-0 dark:border-slate-800/60">
+                          <td className={`${td} whitespace-nowrap tabular-nums`}>
+                            {new Date(ligne.at).toLocaleString(lang === 'ar' ? 'ar-DZ' : 'fr-DZ', {
+                              dateStyle: 'short',
+                              timeStyle: 'short',
+                            })}
+                          </td>
+                          <td className={td}>{actionLabel(ligne.action, lang)}</td>
+                          <td className={td}>{ligne.utilisateur ?? '—'}</td>
+                          <td className={`${td} text-slate-500 dark:text-slate-400`}>{resumeDetails(ligne.details)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </section>
           ) : null}
 
