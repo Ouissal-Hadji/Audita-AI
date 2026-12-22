@@ -54,6 +54,9 @@ if (!password) {
 if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
   fail('ADMIN_EMAIL is not a valid email address.');
 }
+if (KNOWN_DEFAULT_PASSWORDS.includes(password.toLowerCase())) {
+  fail('ADMIN_PASSWORD is a known default password. Choose another one.');
+}
 if (password.length < MIN_PASSWORD_LENGTH) {
   fail(
     `ADMIN_PASSWORD must be at least ${MIN_PASSWORD_LENGTH} characters long.`
@@ -63,9 +66,6 @@ if (Buffer.byteLength(password, 'utf8') > BCRYPT_MAX_BYTES) {
   fail(
     `ADMIN_PASSWORD is longer than ${BCRYPT_MAX_BYTES} bytes, which bcrypt would silently truncate.`
   );
-}
-if (KNOWN_DEFAULT_PASSWORDS.includes(password.toLowerCase())) {
-  fail('ADMIN_PASSWORD is a known default password. Choose another one.');
 }
 
 const passwordHash = await bcrypt.hash(password, 12);
