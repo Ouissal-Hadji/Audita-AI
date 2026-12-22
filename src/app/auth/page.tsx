@@ -2,13 +2,16 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, Lock, Mail, Moon, Sun, User } from 'lucide-react';
+import { AlertCircle, Lock, Mail, Moon, Sun } from 'lucide-react';
 import { AuditaLogo } from '@/components/AuditaLogo';
 import { useFinance } from '@/context/FinanceContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { useTheme } from '@/context/ThemeContext';
 
-type AuthMode = 'login' | 'register';
+const NOTE = {
+  fr: 'Les comptes sont créés par l’administrateur. Si vous avez besoin d’un accès, contactez-le.',
+  ar: 'تُنشأ الحسابات من طرف المسؤول. إذا كنت بحاجة إلى وصول، تواصل معه.',
+} as const;
 
 export default function AuthPage() {
   const router = useRouter();
@@ -16,8 +19,6 @@ export default function AuthPage() {
   const { theme, toggleTheme } = useTheme();
   const { refreshData } = useFinance();
 
-  const [mode, setMode] = useState<AuthMode>('login');
-  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -35,32 +36,21 @@ export default function AuthPage() {
     event.preventDefault();
     setErrorMsg(null);
 
-    if (mode === 'register' && fullName.trim().length < 2) {
-      setErrorMsg(t.auth.errors.INVALID_NAME);
-      return;
-    }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setErrorMsg(t.auth.errors.INVALID_EMAIL);
       return;
     }
-    if (password.length < 6) {
-      setErrorMsg(t.auth.errors.WEAK_PASSWORD);
+    if (password.length === 0) {
+      setErrorMsg(t.auth.errors.INVALID_CREDENTIALS);
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const endpoint =
-        mode === 'register' ? '/api/auth/register' : '/api/auth/login';
-      const payload =
-        mode === 'register'
-          ? { fullName: fullName.trim(), email: email.trim(), password }
-          : { email: email.trim(), password };
-
-      const res = await fetch(endpoint, {
+      const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ email: email.trim(), password }),
       });
 
       const data = (await res.json()) as { error?: string };
@@ -89,9 +79,7 @@ export default function AuthPage() {
           <button
             type="button"
             onClick={toggleTheme}
-            aria-label={
-              theme === 'dark' ? t.nav.themeLight : t.nav.themeDark
-            }
+            aria-label={theme === 'dark' ? t.nav.themeLight : t.nav.themeDark}
             className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 transition-colors duration-150 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
           >
             {theme === 'dark' ? (
@@ -137,47 +125,8 @@ export default function AuthPage() {
 
       {/* Centered Auth Card */}
       <div className="mx-auto my-8 w-full max-w-lg rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900 sm:p-8">
-        <div
-          className="grid grid-cols-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-800"
-          role="tablist"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'login'}
-            onClick={() => {
-              setMode('login');
-              setErrorMsg(null);
-            }}
-            className={`rounded-lg py-2.5 text-base font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 ${
-              mode === 'login'
-                ? 'border border-slate-200 bg-white text-teal-800 dark:border-slate-700 dark:bg-slate-900 dark:text-teal-300'
-                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-            }`}
-          >
-            {t.auth.tabSignIn}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'register'}
-            onClick={() => {
-              setMode('register');
-              setErrorMsg(null);
-              setPassword('');
-            }}
-            className={`rounded-lg py-2.5 text-base font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 ${
-              mode === 'register'
-                ? 'border border-slate-200 bg-white text-teal-800 dark:border-slate-700 dark:bg-slate-900 dark:text-teal-300'
-                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-            }`}
-          >
-            {t.auth.tabRegister}
-          </button>
-        </div>
-
-        <h1 className="mt-6 text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-3xl">
-          {mode === 'login' ? t.auth.titleSignIn : t.auth.titleRegister}
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-3xl">
+          {t.auth.titleSignIn}
         </h1>
         <p className="mt-2 text-base text-slate-600 dark:text-slate-300">
           {t.auth.subtitle}
@@ -194,32 +143,6 @@ export default function AuthPage() {
         ) : null}
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-          {mode === 'register' ? (
-            <div>
-              <label
-                htmlFor="auth-fullname"
-                className="block text-sm font-semibold text-slate-700 dark:text-slate-200"
-              >
-                {t.auth.fullNameLabel}
-              </label>
-              <div className="relative mt-1.5">
-                <User
-                  className="pointer-events-none absolute top-1/2 start-3.5 h-5 w-5 -translate-y-1/2 text-slate-400"
-                  aria-hidden="true"
-                />
-                <input
-                  id="auth-fullname"
-                  type="text"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder={t.auth.fullNamePlaceholder}
-                  className="h-12 w-full rounded-xl border border-slate-300 bg-white ps-11 pe-4 text-base text-slate-900 placeholder:text-slate-400 focus:border-teal-700 focus:outline-none dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-50"
-                />
-              </div>
-            </div>
-          ) : null}
-
           <div>
             <label
               htmlFor="auth-email"
@@ -261,10 +184,7 @@ export default function AuthPage() {
                 id="auth-password"
                 type="password"
                 required
-                minLength={6}
-                autoComplete={
-                  mode === 'login' ? 'current-password' : 'new-password'
-                }
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={t.auth.passwordPlaceholder}
@@ -278,13 +198,13 @@ export default function AuthPage() {
             disabled={isSubmitting}
             className="mt-2 h-12 w-full rounded-xl bg-teal-700 px-5 text-base font-semibold text-white transition-colors duration-150 hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-600 dark:hover:bg-teal-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
           >
-            {isSubmitting
-              ? t.auth.submitting
-              : mode === 'login'
-              ? t.auth.submitSignIn
-              : t.auth.submitRegister}
+            {isSubmitting ? t.auth.submitting : t.auth.submitSignIn}
           </button>
         </form>
+
+        <p className="mt-5 border-t border-slate-200 pt-4 text-sm font-medium text-slate-500 dark:border-slate-800 dark:text-slate-400">
+          {lang === 'ar' ? NOTE.ar : NOTE.fr}
+        </p>
       </div>
 
       <p className="text-center text-xs font-medium text-slate-500 dark:text-slate-400">
