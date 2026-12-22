@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import {
   addPiece,
+  audit,
   backupDossier,
   createDossier,
   createEcriture,
@@ -16,6 +17,7 @@ import {
   listDossiers,
   listEcritures,
   listExercices,
+  listHistorique,
   listJournaux,
   listPeriodes,
   listPieces,
@@ -274,6 +276,17 @@ export async function GET(request: Request, context: RouteContext) {
       });
     }
 
+    if (action === 'historique') {
+      if (!dossierId) return jsonError('PARAMETRES', 'dossierId est requis.', 400);
+      await requireDossier(dossierId, user.id);
+      const historique = await listHistorique(dossierId, {
+        from: url.searchParams.get('from') ?? undefined,
+        to: url.searchParams.get('to') ?? undefined,
+        action: url.searchParams.get('action') ?? undefined,
+      });
+      return NextResponse.json({ historique });
+    }
+
     if (['grand-livre', 'balance', 'auxiliaire', 'tva'].includes(action)) {
       if (!dossierId || !exerciceId) return jsonError('PARAMETRES', 'dossierId et exerciceId sont requis.', 400);
       await requireDossier(dossierId, user.id);
@@ -294,6 +307,7 @@ export async function GET(request: Request, context: RouteContext) {
       const dossier = await requireDossier(dossierId, user.id);
       const format = url.searchParams.get('format') ?? 'csv';
       if (format === 'backup') {
+        await audit(dossierId, user.id, 'export.backup', 'acc_dossiers', dossierId, {});
         const backup = await backupDossier(dossierId);
         return new NextResponse(JSON.stringify(backup, null, 2), {
           headers: {
@@ -302,6 +316,7 @@ export async function GET(request: Request, context: RouteContext) {
           },
         });
       }
+      await audit(dossierId, user.id, 'export.csv', 'acc_dossiers', dossierId, { exerciceId });
       const ecritures = await listEcritures(dossierId, exerciceId, {});
       const csv = ecrituresToCsv(ecritures);
       const nom = `audita-ecritures-${String(dossier.raison_sociale).replace(/[^a-zA-Z0-9]+/g, '-').slice(0, 30)}.csv`;
@@ -388,7 +403,7 @@ export async function POST(request: Request, context: RouteContext) {
       const mois = String(body.mois ?? '');
       const statut = body.statut === 'ouvert' ? 'ouvert' : 'ferme';
       if (!/^\d{4}-\d{2}$/.test(mois)) return jsonError('PARAMETRES', 'Mois invalide.', 400);
-      const periode = await setPeriode(exerciceId, user.id, mois, statut);
+      const periode = await setPeriode(dossierId, exerciceId, user.id, mois, statut);
       return NextResponse.json({ periode });
     }
 
