@@ -10,6 +10,7 @@ import {
   LogOut,
   Menu,
   Moon,
+  ShieldCheck,
   Sun,
   User,
   X,
@@ -49,6 +50,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: '/', label: t.nav.overview, icon: LayoutDashboard },
     { href: '/scanner', label: t.nav.scanner, icon: FileCheck2 },
     { href: '/diagnostic', label: t.nav.diagnostic, icon: Gauge },
+    {
+      href: '/settings',
+      label: lang === 'ar' ? 'الأمان' : 'Sécurité',
+      icon: ShieldCheck,
+    },
   ];
 
   const handleLogout = async () => {
