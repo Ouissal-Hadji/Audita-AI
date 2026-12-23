@@ -5,7 +5,7 @@
 [![Application](https://img.shields.io/badge/application-audita--ai--comptable.vercel.app-0F766E?style=flat-square)](https://audita-ai-comptable.vercel.app/auth)
 [![Next.js 15](https://img.shields.io/badge/Next.js-15_App_Router-0F172A?style=flat-square)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square)](https://www.typescriptlang.org/)
-[![Tests](https://img.shields.io/badge/tests-18_passing-16A34A?style=flat-square)](#tests)
+[![Tests](https://img.shields.io/badge/tests-20_passing-16A34A?style=flat-square)](#tests)
 
 Audita n'est pas un tableau de bord posé sur des factures : c'est une comptabilité.
 Une écriture est une écriture — date, journal, lignes au débit et au crédit, pièce
@@ -57,7 +57,7 @@ nationale, stockée une seule fois et partagée par tous les comptes.
 | **Numérotation** | Continue, sans trou et sans doublon, **par journal et par exercice**. Le numéro est attribué à la validation, jamais à la saisie, dans la même instruction SQL que la mise à jour, et il n'est plus modifiable ensuite. Un index unique partiel en base rend un doublon impossible. |
 | **Saisie d'écriture** | Date, journal, libellé, référence, lignes `compte / tiers / débit / crédit`. Le total débit et le total crédit s'affichent en direct avec l'état « Équilibrée / Déséquilibrée ». |
 | **Pièce justificative** | Le fichier est **stocké en base** (nom, type MIME, taille, empreinte SHA-256, contenu), pas seulement référencé par un lien. Une écriture sans pièce ne peut pas être validée. Taille maximale 2,5 Mo par pièce. |
-| **Verrouillage des périodes** | Un mois fermé refuse toute création, modification ou suppression d'écriture. Le refus est appliqué côté application **et** par un trigger PostgreSQL : un appel direct à l'API ne passe pas non plus. C'est la règle du décret exécutif 09-110, article 13. |
+| **Verrouillage des périodes** | Un mois fermé refuse toute création, modification ou suppression d'écriture, et une écriture ne peut pas en sortir : le trigger PostgreSQL contrôle le mois d'origine (`OLD`) autant que le mois d'arrivée (`NEW`), sur `INSERT`, `UPDATE` et `DELETE`. Le refus est appliqué côté application **et** en base : un appel direct à l'API ne passe pas non plus. C'est la règle du décret exécutif 09-110, article 13. |
 | **Écriture validée** | Figée. Ni modification, ni suppression, ni ajout de ligne — garanti par des triggers, pas seulement par l'interface. C'est l'intangibilité des écritures du décret exécutif 09-110, article 6. |
 
 ### Les états, tous calculés depuis les écritures
@@ -79,10 +79,15 @@ le type d'opération et un détail lisible (libellé, journal, numéro, mois).
 
 L'écran se filtre par période (du / au) et par type d'opération, et se lit du
 plus récent au plus ancien. **Aucune ligne d'historique ne peut être modifiée ni
-supprimée depuis l'interface** : il n'existe ni bouton ni route pour cela. C'est
-le journal électronique exigé d'un logiciel de comptabilité par le décret
-exécutif 09-110, article 18 : chaque opération y est enregistrée avec son auteur,
-la date, l'heure et son détail.
+supprimée** : il n'existe ni bouton ni route pour cela, et la table `acc_audit`
+est protégée en base par des triggers qui refusent `UPDATE`, `DELETE` et
+`TRUNCATE` — un accès direct à PostgreSQL ne réécrit pas le journal non plus.
+
+Chaque opération comptable écrit sa ligne d'audit dans la **même instruction
+SQL** que la modification qu'elle décrit : si le journal échoue, l'écriture n'est
+pas enregistrée. C'est le journal électronique exigé d'un logiciel de
+comptabilité par le décret exécutif 09-110, article 18 : chaque opération y est
+enregistrée avec son auteur, la date, l'heure et son détail.
 
 ---
 
@@ -153,7 +158,8 @@ acc_migrations      version du schéma appliquée
 Les règles qui comptent sont dans la base, pas seulement dans l'interface :
 
 - `acc_ecritures_numero` — index unique partiel `(journal_id, exercice_id, numero)` : un numéro ne peut pas être attribué deux fois.
-- `acc_ecritures_periode` — trigger `BEFORE INSERT/UPDATE` : refuse une écriture dont le mois est verrouillé (`PERIODE_FERMEE`).
+- `acc_ecritures_periode` — trigger `BEFORE INSERT/UPDATE/DELETE` : refuse une écriture dont le mois d'arrivée (`NEW`) **ou** le mois d'origine (`OLD`) est verrouillé (`PERIODE_FERMEE`). Une écriture ne peut donc ni entrer dans un mois fermé, ni y être modifiée ou supprimée, ni en sortir.
+- `acc_audit_immuable` — trigger `BEFORE UPDATE/DELETE` par ligne et `BEFORE TRUNCATE` par table : le journal d'audit ne se réécrit pas (`JOURNAL_AUDIT_IMMUABLE`).
 - `acc_ecritures_figee` — trigger `BEFORE UPDATE/DELETE` : une écriture validée ne bouge plus (`ECRITURE_VALIDEE_IMMUABLE`).
 - `acc_lignes_figees` — trigger `BEFORE INSERT/UPDATE/DELETE` : les lignes d'une écriture validée sont figées.
 
@@ -171,7 +177,7 @@ correct.
 npm test
 ```
 
-18 tests, tous verts. Ceux qui portent la comptabilité :
+20 tests, tous verts. Ceux qui portent la comptabilité :
 
 | Test | Ce qu'il prouve |
 | :--- | :--- |
@@ -185,6 +191,8 @@ npm test
 | 8 | Le plan comptable SCF est complet et sans doublon. |
 | 9 | Le schéma est idempotent et ne détruit rien. |
 | 10 | L'export CSV reprend chaque ligne d'écriture. |
+| 11 | Le verrou de période couvre le mois d'origine et la suppression, pas seulement l'insertion. |
+| 12 | Le journal d'audit est protégé en base : `UPDATE`, `DELETE` et `TRUNCATE` sont refusés par des triggers. |
 
 Les huit autres couvrent le script d'amorçage administrateur : il refuse de
 tourner sans `DATABASE_URL`, sans `ADMIN_EMAIL`, sans `ADMIN_PASSWORD` (aucun mot
@@ -246,6 +254,7 @@ Vercel, branche `main`. Variables d'environnement : `DATABASE_URL`,
 - **Pièces** : 2,5 Mo maximum par fichier, stockées en base.
 - **Scanner** : l'OCR et sa proposition d'écriture ne sont pas encore reliés à la saisie comptable ; la proposition se recopie à la main.
 - **Historique** : les 300 dernières opérations d'un dossier sont affichées par défaut, filtrables par période et par type.
+- **Journal d'audit définitif** : une ligne d'audit ne peut plus être modifiée ni supprimée, même par un administrateur, sans désactiver explicitement le trigger en base. C'est voulu (article 18), et cela vaut aussi pour les lignes laissées par un compte supprimé.
 
 ---
 
