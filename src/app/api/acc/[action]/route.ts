@@ -59,6 +59,8 @@ const ERROR_STATUS: Record<string, number> = {
   NON_VALIDABLE: 409,
   NUMEROTATION_CONFLIT: 409,
   PERIODE_FERMEE: 423,
+  JOURNAL_AUDIT_ECHEC: 500,
+  JOURNAL_AUDIT_IMMUABLE: 409,
 };
 
 function handleError(error: unknown) {
