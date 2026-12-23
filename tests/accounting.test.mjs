@@ -318,3 +318,25 @@ test('10. l’export CSV reprend chaque ligne d’écriture', () => {
   assert.match(csv, /VE;2026-01-15;1;validee;411;SARL Nour;.*;119000\.00;0\.00/);
   assert.match(csv, /AC;2026-01-20;1;validee;4456;;.*;9500\.00;0\.00/);
 });
+
+test('11. le verrou de période couvre le mois d’origine et la suppression', () => {
+  const all = DDL.join('\n');
+  // Le trigger est posé sur les trois opérations, pas seulement l'insertion.
+  assert.match(all, /BEFORE INSERT OR UPDATE OR DELETE ON acc_ecritures/);
+  // Le mois d'origine (OLD) est contrôlé, pas seulement le mois d'arrivée (NEW).
+  assert.match(all, /TG_OP = 'UPDATE' OR TG_OP = 'DELETE'/);
+  assert.match(all, /to_char\(OLD\.date_ecriture, 'YYYY-MM'\)/);
+  assert.match(all, /TG_OP = 'INSERT' OR TG_OP = 'UPDATE'/);
+  assert.match(all, /to_char\(NEW\.date_ecriture, 'YYYY-MM'\)/);
+});
+
+test('12. le journal d’audit est protégé en base', () => {
+  const all = DDL.join('\n');
+  assert.match(all, /BEFORE UPDATE OR DELETE ON acc_audit/);
+  assert.match(all, /BEFORE TRUNCATE ON acc_audit/);
+  assert.match(all, /RAISE EXCEPTION 'JOURNAL_AUDIT_IMMUABLE/);
+  // Le contrôle n'est pas seulement applicatif : aucune instruction ne doit
+  // supprimer le trigger ni vider la table.
+  assert.doesNotMatch(all, /DROP TRIGGER IF EXISTS acc_audit_immuable ON acc_audit;\s*$/m);
+  assert.equal(auditDdl(DDL).length, 0);
+});
