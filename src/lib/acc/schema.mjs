@@ -16,7 +16,7 @@
  * entrée du tableau est donc une instruction SQL complète.
  */
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /** Tables créées par ce module (utile aux tests et à l'écran « à propos »). */
 export const SCHEMA_TABLES = [
@@ -171,30 +171,30 @@ export const DDL = [
   `CREATE OR REPLACE FUNCTION acc_check_periode() RETURNS trigger AS $$
    DECLARE
      etat text;
-     mois text;
+     v_mois text;
    BEGIN
      -- Mois d'arrivée : on ne crée ni ne déplace une écriture dans un mois fermé.
      IF TG_OP = 'INSERT' OR TG_OP = 'UPDATE' THEN
-       mois := to_char(NEW.date_ecriture, 'YYYY-MM');
+       v_mois := to_char(NEW.date_ecriture, 'YYYY-MM');
        SELECT p.statut INTO etat
          FROM acc_periodes p
         WHERE p.exercice_id = NEW.exercice_id
-          AND p.mois = mois;
+          AND p.mois = v_mois;
        IF etat = 'ferme' THEN
-         RAISE EXCEPTION 'PERIODE_FERMEE: la période % est verrouillée', mois;
+         RAISE EXCEPTION 'PERIODE_FERMEE: la période % est verrouillée', v_mois;
        END IF;
      END IF;
 
      -- Mois d'origine : on ne modifie ni ne supprime une écriture d'un mois fermé,
      -- et une écriture ne peut pas en sortir.
      IF TG_OP = 'UPDATE' OR TG_OP = 'DELETE' THEN
-       mois := to_char(OLD.date_ecriture, 'YYYY-MM');
+       v_mois := to_char(OLD.date_ecriture, 'YYYY-MM');
        SELECT p.statut INTO etat
          FROM acc_periodes p
         WHERE p.exercice_id = OLD.exercice_id
-          AND p.mois = mois;
+          AND p.mois = v_mois;
        IF etat = 'ferme' THEN
-         RAISE EXCEPTION 'PERIODE_FERMEE: la période % est verrouillée', mois;
+         RAISE EXCEPTION 'PERIODE_FERMEE: la période % est verrouillée', v_mois;
        END IF;
      END IF;
 
