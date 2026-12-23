@@ -16,7 +16,7 @@
  * entrée du tableau est donc une instruction SQL complète.
  */
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 /** Tables créées par ce module (utile aux tests et à l'écran « à propos »). */
 export const SCHEMA_TABLES = [
@@ -171,20 +171,42 @@ export const DDL = [
   `CREATE OR REPLACE FUNCTION acc_check_periode() RETURNS trigger AS $$
    DECLARE
      etat text;
+     mois text;
    BEGIN
-     SELECT p.statut INTO etat
-       FROM acc_periodes p
-      WHERE p.exercice_id = NEW.exercice_id
-        AND p.mois = to_char(NEW.date_ecriture, 'YYYY-MM');
-     IF etat = 'ferme' THEN
-       RAISE EXCEPTION 'PERIODE_FERMEE: la période % est verrouillée', to_char(NEW.date_ecriture, 'YYYY-MM');
+     -- Mois d'arrivée : on ne crée ni ne déplace une écriture dans un mois fermé.
+     IF TG_OP = 'INSERT' OR TG_OP = 'UPDATE' THEN
+       mois := to_char(NEW.date_ecriture, 'YYYY-MM');
+       SELECT p.statut INTO etat
+         FROM acc_periodes p
+        WHERE p.exercice_id = NEW.exercice_id
+          AND p.mois = mois;
+       IF etat = 'ferme' THEN
+         RAISE EXCEPTION 'PERIODE_FERMEE: la période % est verrouillée', mois;
+       END IF;
+     END IF;
+
+     -- Mois d'origine : on ne modifie ni ne supprime une écriture d'un mois fermé,
+     -- et une écriture ne peut pas en sortir.
+     IF TG_OP = 'UPDATE' OR TG_OP = 'DELETE' THEN
+       mois := to_char(OLD.date_ecriture, 'YYYY-MM');
+       SELECT p.statut INTO etat
+         FROM acc_periodes p
+        WHERE p.exercice_id = OLD.exercice_id
+          AND p.mois = mois;
+       IF etat = 'ferme' THEN
+         RAISE EXCEPTION 'PERIODE_FERMEE: la période % est verrouillée', mois;
+       END IF;
+     END IF;
+
+     IF TG_OP = 'DELETE' THEN
+       RETURN OLD;
      END IF;
      RETURN NEW;
    END;
    $$ LANGUAGE plpgsql`,
   `DROP TRIGGER IF EXISTS acc_ecritures_periode ON acc_ecritures`,
   `CREATE TRIGGER acc_ecritures_periode
-     BEFORE INSERT OR UPDATE ON acc_ecritures
+     BEFORE INSERT OR UPDATE OR DELETE ON acc_ecritures
      FOR EACH ROW EXECUTE FUNCTION acc_check_periode()`,
 
   // --- garde-fou : une écriture validée est figée ---------------------------
@@ -232,6 +254,24 @@ export const DDL = [
   `CREATE TRIGGER acc_lignes_figees
      BEFORE INSERT OR UPDATE OR DELETE ON acc_lignes
      FOR EACH ROW EXECUTE FUNCTION acc_check_ligne_figee()`,
+
+  // --- journal d'audit : immuable en base, pas seulement à l'écran ----------
+  // Le décret exécutif 09-110 (article 18) exige un journal électronique que
+  // l'on ne peut ni réécrire ni effacer. Un refus uniquement applicatif ne
+  // protège pas la base : ces triggers refusent UPDATE, DELETE et TRUNCATE.
+  `CREATE OR REPLACE FUNCTION acc_check_audit_immuable() RETURNS trigger AS $$
+   BEGIN
+     RAISE EXCEPTION 'JOURNAL_AUDIT_IMMUABLE: une ligne du journal d''audit ne peut être ni modifiée ni supprimée';
+   END;
+   $$ LANGUAGE plpgsql`,
+  `DROP TRIGGER IF EXISTS acc_audit_immuable ON acc_audit`,
+  `CREATE TRIGGER acc_audit_immuable
+     BEFORE UPDATE OR DELETE ON acc_audit
+     FOR EACH ROW EXECUTE FUNCTION acc_check_audit_immuable()`,
+  `DROP TRIGGER IF EXISTS acc_audit_immuable_vide ON acc_audit`,
+  `CREATE TRIGGER acc_audit_immuable_vide
+     BEFORE TRUNCATE ON acc_audit
+     FOR EACH STATEMENT EXECUTE FUNCTION acc_check_audit_immuable()`,
 ];
 
 /**
