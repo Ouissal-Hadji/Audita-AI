@@ -138,12 +138,19 @@ export async function createDossier(
   input: { raisonSociale: string; nif?: string; adresse?: string; regimeTva?: string }
 ): Promise<Row> {
   await ensureAccountingSchema();
-  const rows = await sql()`INSERT INTO acc_dossiers (user_id, raison_sociale, nif, adresse, regime_tva)
-    VALUES (${userId}, ${input.raisonSociale}, ${input.nif ?? null}, ${input.adresse ?? null}, ${input.regimeTva ?? 'reel'})
-    RETURNING id, raison_sociale, nif, adresse, devise, regime_tva, created_at`;
+  const details = JSON.stringify({ raisonSociale: input.raisonSociale });
+  const rows = await sql()`WITH ins AS (
+      INSERT INTO acc_dossiers (user_id, raison_sociale, nif, adresse, regime_tva)
+      VALUES (${userId}::uuid, ${input.raisonSociale}, ${input.nif ?? null}, ${input.adresse ?? null}, ${input.regimeTva ?? 'reel'})
+      RETURNING id, raison_sociale, nif, adresse, devise, regime_tva, created_at
+    ), journal AS (
+      INSERT INTO acc_audit (dossier_id, user_id, action, entite, entite_id, details)
+      SELECT ins.id, ${userId}::uuid, 'dossier.create', 'acc_dossiers', ins.id::text, ${details}::jsonb
+        FROM ins
+    )
+    SELECT id, raison_sociale, nif, adresse, devise, regime_tva, created_at FROM ins`;
   const dossier = rows[0];
   await ensureJournaux(dossier.id);
-  await audit(dossier.id, userId, 'dossier.create', 'acc_dossiers', dossier.id, { raisonSociale: input.raisonSociale });
   return dossier;
 }
 
@@ -189,10 +196,17 @@ export async function createExercice(
   input: { libelle: string; dateDebut: string; dateFin: string }
 ): Promise<Row> {
   await ensureAccountingSchema();
-  const rows = await sql()`INSERT INTO acc_exercices (dossier_id, libelle, date_debut, date_fin)
-    VALUES (${dossierId}, ${input.libelle}, ${input.dateDebut}, ${input.dateFin})
-    RETURNING id, libelle, date_debut, date_fin, statut`;
-  await audit(dossierId, userId, 'exercice.create', 'acc_exercices', rows[0].id, input);
+  const details = JSON.stringify(input);
+  const rows = await sql()`WITH ins AS (
+      INSERT INTO acc_exercices (dossier_id, libelle, date_debut, date_fin)
+      VALUES (${dossierId}::uuid, ${input.libelle}, ${input.dateDebut}::date, ${input.dateFin}::date)
+      RETURNING id, libelle, date_debut, date_fin, statut
+    ), journal AS (
+      INSERT INTO acc_audit (dossier_id, user_id, action, entite, entite_id, details)
+      SELECT ${dossierId}::uuid, ${userId}::uuid, 'exercice.create', 'acc_exercices', ins.id::text, ${details}::jsonb
+        FROM ins
+    )
+    SELECT id, libelle, date_debut, date_fin, statut FROM ins`;
   return {
     ...rows[0],
     date_debut: isoDate(rows[0].date_debut),
@@ -216,14 +230,23 @@ export async function setPeriode(
   statut: 'ferme' | 'ouvert'
 ): Promise<Row> {
   await ensureAccountingSchema();
-  const rows = await sql()`INSERT INTO acc_periodes (exercice_id, mois, statut, ferme_le, ferme_par)
-    VALUES (${exerciceId}, ${mois}, ${statut}, CASE WHEN ${statut}::text = 'ferme' THEN now() ELSE NULL END, ${userId})
-    ON CONFLICT (exercice_id, mois) DO UPDATE
-      SET statut = EXCLUDED.statut,
-          ferme_le = EXCLUDED.ferme_le,
-          ferme_par = EXCLUDED.ferme_par
-    RETURNING mois, statut, ferme_le`;
-  await audit(dossierId, userId, statut === 'ferme' ? 'periode.ferme' : 'periode.ouvert', 'acc_periodes', `${exerciceId}:${mois}`, { mois, statut });
+  const action = statut === 'ferme' ? 'periode.ferme' : 'periode.ouvert';
+  const entiteId = `${exerciceId}:${mois}`;
+  const details = JSON.stringify({ mois, statut });
+  const rows = await sql()`WITH p AS (
+      INSERT INTO acc_periodes (exercice_id, mois, statut, ferme_le, ferme_par)
+      VALUES (${exerciceId}::uuid, ${mois}, ${statut}, CASE WHEN ${statut}::text = 'ferme' THEN now() ELSE NULL END, ${userId}::uuid)
+      ON CONFLICT (exercice_id, mois) DO UPDATE
+        SET statut = EXCLUDED.statut,
+            ferme_le = EXCLUDED.ferme_le,
+            ferme_par = EXCLUDED.ferme_par
+      RETURNING mois, statut, ferme_le
+    ), journal AS (
+      INSERT INTO acc_audit (dossier_id, user_id, action, entite, entite_id, details)
+      SELECT ${dossierId}::uuid, ${userId}::uuid, ${action}, 'acc_periodes', ${entiteId}, ${details}::jsonb
+        FROM p
+    )
+    SELECT mois, statut, ferme_le FROM p`;
   return rows[0];
 }
 
@@ -340,6 +363,35 @@ async function journalId(dossierId: string, code: string): Promise<string | null
   return rows[0]?.id ?? null;
 }
 
+type LigneInput = { compte: string; tiers?: string; libelle?: string; debit?: number; credit?: number };
+
+/** Lignes prêtes pour `json_to_recordset` (un seul paramètre JSON). */
+function lignesJson(lignes: LigneInput[]) {
+  return lignes.map((ligne, index) => ({
+    ordre: index,
+    compte: String(ligne.compte).trim(),
+    tiers: ligne.tiers?.trim() || null,
+    libelle: ligne.libelle?.trim() || null,
+    debit: Number(ligne.debit ?? 0),
+    credit: Number(ligne.credit ?? 0),
+  }));
+}
+
+/**
+ * Refuse une date qui tombe dans un mois verrouillé.
+ *
+ * Le trigger PostgreSQL applique la même règle ; ce contrôle-ci la rend
+ * lisible côté application et donne le même message à l'écran.
+ */
+async function assertPeriodeOuverte(exerciceId: string, date: string): Promise<void> {
+  const mois = String(date).slice(0, 7);
+  const rows = await sql()`SELECT statut FROM acc_periodes
+    WHERE exercice_id = ${exerciceId}::uuid AND mois = ${mois}`;
+  if (rows[0]?.statut === 'ferme') {
+    throw new Error(`PERIODE_FERMEE: la période ${mois} est verrouillée`);
+  }
+}
+
 export async function createEcriture(
   userId: string,
   input: {
@@ -350,38 +402,37 @@ export async function createEcriture(
     libelle: string;
     reference?: string;
     origine?: string;
-    lignes: Array<{ compte: string; tiers?: string; libelle?: string; debit?: number; credit?: number }>;
+    lignes: LigneInput[];
   }
 ): Promise<Row> {
   await ensureAccountingSchema();
   const db = sql();
   const jid = await journalId(input.dossierId, input.journalCode);
   if (!jid) throw new Error('JOURNAL_INCONNU');
-  const rows = await db`INSERT INTO acc_ecritures
-      (dossier_id, exercice_id, journal_id, date_ecriture, libelle, reference, origine, created_by)
-    VALUES (${input.dossierId}, ${input.exerciceId}, ${jid}, ${input.date}::date, ${input.libelle},
-            ${input.reference ?? null}, ${input.origine ?? 'manuel'}, ${userId})
-    RETURNING id`;
+  await assertPeriodeOuverte(input.exerciceId, input.date);
+  const lignes = JSON.stringify(lignesJson(input.lignes));
+  const details = JSON.stringify({ journal: input.journalCode, date: input.date });
+  // Une seule instruction : l'écriture, ses lignes et sa ligne d'audit sont
+  // écrites ensemble, ou pas du tout. Un journal en échec annule l'écriture.
+  const rows = await db`WITH ins AS (
+      INSERT INTO acc_ecritures
+        (dossier_id, exercice_id, journal_id, date_ecriture, libelle, reference, origine, created_by)
+      VALUES (${input.dossierId}::uuid, ${input.exerciceId}::uuid, ${jid}::uuid, ${input.date}::date,
+              ${input.libelle}, ${input.reference ?? null}, ${input.origine ?? 'manuel'}, ${userId}::uuid)
+      RETURNING id, dossier_id
+    ), ecriture_lignes AS (
+      INSERT INTO acc_lignes (ecriture_id, ordre, compte, tiers, libelle, debit, credit)
+      SELECT ins.id, v.ordre, v.compte, v.tiers, v.libelle, v.debit, v.credit
+        FROM ins, json_to_recordset(${lignes}::json)
+          AS v(ordre integer, compte text, tiers text, libelle text, debit numeric, credit numeric)
+    ), journal AS (
+      INSERT INTO acc_audit (dossier_id, user_id, action, entite, entite_id, details)
+      SELECT ins.dossier_id, ${userId}::uuid, 'ecriture.create', 'acc_ecritures', ins.id::text, ${details}::jsonb
+        FROM ins
+    )
+    SELECT id FROM ins`;
   const id = rows[0].id as string;
-  await insertLignes(id, input.lignes);
-  await audit(input.dossierId, userId, 'ecriture.create', 'acc_ecritures', id, {
-    journal: input.journalCode,
-    date: input.date,
-  });
   return (await getEcriture(id, input.dossierId)) as Row;
-}
-
-async function insertLignes(
-  ecritureId: string,
-  lignes: Array<{ compte: string; tiers?: string; libelle?: string; debit?: number; credit?: number }>
-): Promise<void> {
-  const db = sql();
-  for (let index = 0; index < lignes.length; index += 1) {
-    const ligne = lignes[index];
-    await db`INSERT INTO acc_lignes (ecriture_id, ordre, compte, tiers, libelle, debit, credit)
-      VALUES (${ecritureId}, ${index}, ${String(ligne.compte).trim()}, ${ligne.tiers?.trim() || null},
-              ${ligne.libelle?.trim() || null}, ${Number(ligne.debit ?? 0)}, ${Number(ligne.credit ?? 0)})`;
-  }
 }
 
 export async function updateEcriture(
@@ -393,7 +444,7 @@ export async function updateEcriture(
     date: string;
     libelle: string;
     reference?: string;
-    lignes: Array<{ compte: string; tiers?: string; libelle?: string; debit?: number; credit?: number }>;
+    lignes: LigneInput[];
   }
 ): Promise<Row> {
   await ensureAccountingSchema();
@@ -401,15 +452,34 @@ export async function updateEcriture(
   const current = await getEcriture(id, dossierId);
   if (!current) throw new Error('INTROUVABLE');
   if (current.statut === 'validee') throw new Error('ECRITURE_VALIDEE_IMMUABLE');
+  // Mois d'origine et mois d'arrivée : une écriture ne sort pas d'une période
+  // verrouillée, et n'y entre pas non plus.
+  await assertPeriodeOuverte(String(current.exerciceId), String(current.date));
+  await assertPeriodeOuverte(String(current.exerciceId), input.date);
   const jid = await journalId(dossierId, input.journalCode);
   if (!jid) throw new Error('JOURNAL_INCONNU');
-  await db`UPDATE acc_ecritures
-    SET journal_id = ${jid}, date_ecriture = ${input.date}::date, libelle = ${input.libelle},
-        reference = ${input.reference ?? null}, updated_at = now()
-    WHERE id = ${id} AND dossier_id = ${dossierId} AND statut = 'brouillon'`;
-  await db`DELETE FROM acc_lignes WHERE ecriture_id = ${id}`;
-  await insertLignes(id, input.lignes);
-  await audit(dossierId, userId, 'ecriture.update', 'acc_ecritures', id, { journal: input.journalCode });
+  const lignes = JSON.stringify(lignesJson(input.lignes));
+  const details = JSON.stringify({ journal: input.journalCode, date: input.date });
+  const rows = await db`WITH upd AS (
+      UPDATE acc_ecritures
+         SET journal_id = ${jid}::uuid, date_ecriture = ${input.date}::date, libelle = ${input.libelle},
+             reference = ${input.reference ?? null}, updated_at = now()
+       WHERE id = ${id}::uuid AND dossier_id = ${dossierId}::uuid AND statut = 'brouillon'
+      RETURNING id, dossier_id
+    ), anciennes_lignes AS (
+      DELETE FROM acc_lignes WHERE ecriture_id IN (SELECT id FROM upd)
+    ), ecriture_lignes AS (
+      INSERT INTO acc_lignes (ecriture_id, ordre, compte, tiers, libelle, debit, credit)
+      SELECT upd.id, v.ordre, v.compte, v.tiers, v.libelle, v.debit, v.credit
+        FROM upd, json_to_recordset(${lignes}::json)
+          AS v(ordre integer, compte text, tiers text, libelle text, debit numeric, credit numeric)
+    ), journal AS (
+      INSERT INTO acc_audit (dossier_id, user_id, action, entite, entite_id, details)
+      SELECT upd.dossier_id, ${userId}::uuid, 'ecriture.update', 'acc_ecritures', upd.id::text, ${details}::jsonb
+        FROM upd
+    )
+    SELECT id FROM upd`;
+  if (!rows[0]) throw new Error('INTROUVABLE');
   return (await getEcriture(id, dossierId)) as Row;
 }
 
@@ -418,8 +488,20 @@ export async function deleteEcriture(userId: string, id: string, dossierId: stri
   const current = await getEcriture(id, dossierId);
   if (!current) throw new Error('INTROUVABLE');
   if (current.statut === 'validee') throw new Error('ECRITURE_VALIDEE_IMMUABLE');
-  await sql()`DELETE FROM acc_ecritures WHERE id = ${id} AND dossier_id = ${dossierId} AND statut = 'brouillon'`;
-  await audit(dossierId, userId, 'ecriture.delete', 'acc_ecritures', id, { numero: current.numero });
+  // Un mois verrouillé refuse aussi la suppression (décret 09-110, art. 13).
+  await assertPeriodeOuverte(String(current.exerciceId), String(current.date));
+  const details = JSON.stringify({ numero: current.numero });
+  const rows = await sql()`WITH del AS (
+      DELETE FROM acc_ecritures
+       WHERE id = ${id}::uuid AND dossier_id = ${dossierId}::uuid AND statut = 'brouillon'
+      RETURNING id, dossier_id
+    ), journal AS (
+      INSERT INTO acc_audit (dossier_id, user_id, action, entite, entite_id, details)
+      SELECT del.dossier_id, ${userId}::uuid, 'ecriture.delete', 'acc_ecritures', del.id::text, ${details}::jsonb
+        FROM del
+    )
+    SELECT id FROM del`;
+  if (!rows[0]) throw new Error('INTROUVABLE');
 }
 
 /**
@@ -440,15 +522,22 @@ export async function validateEcritureDb(userId: string, id: string, dossierId: 
 
   for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
-      const rows = await db`UPDATE acc_ecritures e
-        SET statut = 'validee',
-            numero = (SELECT COALESCE(MAX(x.numero), 0) + 1 FROM acc_ecritures x
-                       WHERE x.journal_id = e.journal_id AND x.exercice_id = e.exercice_id),
-            valide_le = now(), valide_par = ${userId}, updated_at = now()
-        WHERE e.id = ${id} AND e.dossier_id = ${dossierId} AND e.statut = 'brouillon'
-        RETURNING e.numero`;
+      const rows = await db`WITH upd AS (
+          UPDATE acc_ecritures e
+             SET statut = 'validee',
+                 numero = (SELECT COALESCE(MAX(x.numero), 0) + 1 FROM acc_ecritures x
+                            WHERE x.journal_id = e.journal_id AND x.exercice_id = e.exercice_id),
+                 valide_le = now(), valide_par = ${userId}::uuid, updated_at = now()
+           WHERE e.id = ${id}::uuid AND e.dossier_id = ${dossierId}::uuid AND e.statut = 'brouillon'
+          RETURNING e.id, e.dossier_id, e.numero
+        ), journal AS (
+          INSERT INTO acc_audit (dossier_id, user_id, action, entite, entite_id, details)
+          SELECT upd.dossier_id, ${userId}::uuid, 'ecriture.validate', 'acc_ecritures', upd.id::text,
+                 jsonb_build_object('numero', upd.numero)
+            FROM upd
+        )
+        SELECT numero FROM upd`;
       if (!rows[0]) throw new Error('NON_VALIDABLE');
-      await audit(dossierId, userId, 'ecriture.validate', 'acc_ecritures', id, { numero: rows[0].numero });
       return (await getEcriture(id, dossierId)) as Row;
     } catch (error) {
       const message = String((error as Error)?.message ?? error);
@@ -468,15 +557,21 @@ export async function addPiece(
   file: { nomFichier: string; mimeType: string; taille: number; sha256: string; contenuBase64: string }
 ): Promise<Row> {
   await ensureAccountingSchema();
-  const db = sql();
   const ecriture = await getEcriture(ecritureId, dossierId);
   if (!ecriture) throw new Error('INTROUVABLE');
-  const rows = await db`INSERT INTO acc_pieces
-      (dossier_id, ecriture_id, nom_fichier, mime_type, taille, sha256, contenu_base64, uploaded_by)
-    VALUES (${dossierId}, ${ecritureId}, ${file.nomFichier}, ${file.mimeType}, ${file.taille},
-            ${file.sha256}, ${file.contenuBase64}, ${userId})
-    RETURNING id, nom_fichier, mime_type, taille, sha256, uploaded_at`;
-  await audit(dossierId, userId, 'piece.upload', 'acc_pieces', rows[0].id, { ecritureId });
+  const details = JSON.stringify({ ecritureId });
+  const rows = await sql()`WITH ins AS (
+      INSERT INTO acc_pieces
+        (dossier_id, ecriture_id, nom_fichier, mime_type, taille, sha256, contenu_base64, uploaded_by)
+      VALUES (${dossierId}::uuid, ${ecritureId}::uuid, ${file.nomFichier}, ${file.mimeType}, ${file.taille},
+              ${file.sha256}, ${file.contenuBase64}, ${userId}::uuid)
+      RETURNING id, nom_fichier, mime_type, taille, sha256, uploaded_at
+    ), journal AS (
+      INSERT INTO acc_audit (dossier_id, user_id, action, entite, entite_id, details)
+      SELECT ${dossierId}::uuid, ${userId}::uuid, 'piece.upload', 'acc_pieces', ins.id::text, ${details}::jsonb
+        FROM ins
+    )
+    SELECT id, nom_fichier, mime_type, taille, sha256, uploaded_at FROM ins`;
   return rows[0];
 }
 
@@ -506,9 +601,13 @@ export async function audit(
 ): Promise<void> {
   try {
     await sql()`INSERT INTO acc_audit (dossier_id, user_id, action, entite, entite_id, details)
-      VALUES (${dossierId}, ${userId}, ${action}, ${entite}, ${entiteId}, ${JSON.stringify(details)}::jsonb)`;
-  } catch {
-    // Le journal d'audit ne doit jamais faire échouer une opération comptable.
+      VALUES (${dossierId}::uuid, ${userId}::uuid, ${action}, ${entite}, ${entiteId}, ${JSON.stringify(details)}::jsonb)`;
+  } catch (error) {
+    // Le journal électronique est obligatoire (décret 09-110, art. 18) : une
+    // opération sans sa ligne d'audit est une opération qui n'a pas eu lieu.
+    // L'erreur remonte donc au lieu d'être ignorée.
+    const message = String((error as Error)?.message ?? error);
+    throw new Error(`JOURNAL_AUDIT_ECHEC: ${message}`);
   }
 }
 
