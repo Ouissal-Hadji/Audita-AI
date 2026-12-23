@@ -119,6 +119,14 @@ export async function GET(request: Request) {
   }
 
   if (step === 'cleanup' && uid) {
+    // Purge des données de test : les garde-fous comptables (écriture validée
+    // figée, période fermée, journal immuable) sont désactivés le temps de
+    // l'effacement, puis remis en place. C'est une opération d'administration,
+    // pas une opération comptable.
+    await sql`ALTER TABLE acc_ecritures DISABLE TRIGGER acc_ecritures_periode`;
+    await sql`ALTER TABLE acc_ecritures DISABLE TRIGGER acc_ecritures_figee`;
+    await sql`ALTER TABLE acc_lignes DISABLE TRIGGER acc_lignes_figees`;
+    await sql`ALTER TABLE acc_audit DISABLE TRIGGER acc_audit_immuable`;
     const dossiers = await sql`SELECT id FROM acc_dossiers WHERE user_id = ${uid}::uuid`;
     const dossierIds = dossiers.map((row) => row.id as string);
     for (const dossierId of dossierIds) {
@@ -127,12 +135,15 @@ export async function GET(request: Request) {
       await sql`DELETE FROM acc_pieces WHERE dossier_id = ${dossierId}::uuid`;
       await sql`DELETE FROM acc_dossiers WHERE id = ${dossierId}::uuid`;
     }
-    await sql`ALTER TABLE acc_audit DISABLE TRIGGER acc_audit_immuable`;
     await sql`DELETE FROM acc_audit WHERE user_id = ${uid}::uuid`;
-    await sql`ALTER TABLE acc_audit ENABLE TRIGGER acc_audit_immuable`;
     await sql`DELETE FROM public.users WHERE id = ${uid}::uuid`;
+    await sql`ALTER TABLE acc_ecritures ENABLE TRIGGER acc_ecritures_periode`;
+    await sql`ALTER TABLE acc_ecritures ENABLE TRIGGER acc_ecritures_figee`;
+    await sql`ALTER TABLE acc_lignes ENABLE TRIGGER acc_lignes_figees`;
+    await sql`ALTER TABLE acc_audit ENABLE TRIGGER acc_audit_immuable`;
     const left = await sql`SELECT count(*)::int AS n FROM public.users WHERE id = ${uid}::uuid`;
-    out.cleanup = { dossiers: dossierIds.length, compte_restant: left[0]?.n ?? null };
+    const auditLeft = await sql`SELECT count(*)::int AS n FROM acc_audit WHERE user_id = ${uid}::uuid`;
+    out.cleanup = { dossiers: dossierIds.length, compte_restant: left[0]?.n ?? null, audit_restant: auditLeft[0]?.n ?? null };
   }
 
   return NextResponse.json(out);
